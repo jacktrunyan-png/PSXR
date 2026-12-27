@@ -2553,6 +2553,49 @@ namespace VR::GameDriver::Games
 			}
 		}
 
+		/// Whether all of a batch of the gun's looks away from the eye. Such a batch moves as one part.
+		bool FacesAway(uint32_t batch, const Guns::Frame* parts, const Guns::Frame& at)
+		{
+			struct Way
+			{
+				Guns::V middle, to;
+				float reach, spread;
+			};
+			static const std::vector<Way> s_ways = [] {
+				std::vector<Way> ways;
+				for (const Guns::Batch& b : Guns::kBatches)
+				{
+					Way w{};
+					const auto place = [](const Guns::Vertex& v) { return Guns::V{v.at[0] * Guns::kUnit, v.at[1] * Guns::kUnit, v.at[2] * Guns::kUnit}; };
+					const auto way = [](const Guns::Vertex& v) { return Guns::Unit({static_cast<float>(v.n[0]), static_cast<float>(v.n[1]), static_cast<float>(v.n[2])}); };
+					for (uint32_t i = 0; i < b.count; i++)
+					{
+						const Guns::Vertex& v = Guns::kVertices[b.First() + i];
+						w.middle = w.middle + place(v) * (1.0f / b.count);
+						w.to = w.to + way(v);
+					}
+					w.to = Guns::Unit(w.to);
+					for (uint32_t i = 0; i < b.count; i++)
+					{
+						const Guns::Vertex& v = Guns::kVertices[b.First() + i];
+						const Guns::V d = place(v) - w.middle;
+						w.reach = std::max(w.reach, std::sqrt(Guns::Dot(d, d)));
+						w.spread = std::max(w.spread, std::acos(std::clamp(Guns::Dot(way(v), w.to), -1.0f, 1.0f)));
+					}
+					ways.push_back(w);
+				}
+				return ways;
+			}();
+			const Way& w = s_ways[batch];
+			const Guns::Frame place = at * parts[Guns::kVertices[Guns::kBatches[batch].First()].bone];
+			const Guns::V d = To(g.eye) - place.At(w.middle);
+			const float far = std::sqrt(Guns::Dot(d, d));
+			if (far < w.reach * 1.05f)
+				return false;
+			const float angle = std::acos(std::clamp(Guns::Dot(place.Dir(w.to), d) / far, -1.0f, 1.0f));
+			return angle > kPi / 2 + 0.05f + w.spread + std::asin(w.reach / far);
+		}
+
 		/// One batch of a hand or the gun: posed, lit, and into the game's memory.
 		/// What faces away from the eye is left out.
 		void HandsPut(const CabinState::Item& item, uint32_t vertices)
@@ -2573,69 +2616,89 @@ namespace VR::GameDriver::Games
 				parts[Guns::kSpin] = Guns::Turned({0, 0, info.type == kPython ? 0.079f : info.muzzle.z}, {0, 1, 0}, info.type == kPython ? w.pull * kPi / 3 : w.spin);
 			}
 			std::vector<uint32_t>& shades = c.shades[left ? 1 : 0];
-			const bool shade = c.shaded != w.model || ((item.batch ^ g.pictures) & (s_set.sixty ? 3 : 1)) == 0;
+			if (gun && FacesAway(item.batch, parts, at))
+			{
+				std::fill_n(shades.begin() + b.First(), b.count, 0u);
+				return;
+			}
+			const bool shade = c.shaded != w.model || ((item.batch ^ g.pictures) & (s_set.sixty ? 7 : 1)) == 0;
 			const Guns::V eye = To(g.eye);
 			static constexpr float kRest[5] = {0, 0, 1, 0, 0};
-			struct Placed
-			{
-				Guns::V at, n;
-				bool away;
-				uint16_t as; // its number in the piece that goes out, from 1
+			const Guns::Vertex* source = Guns::kVertices + b.First();
+			uint32_t* colours = shades.data() + b.First();
+			static std::vector<Guns::V> at_hand, way_hand; // a hand's points as its fingers put them
+			static std::vector<uint8_t> seen;
+			static std::vector<uint16_t> as; // a point's number in the piece that goes out, from 1
+			seen.resize(b.count);
+			as.assign(b.count, 0);
+			const auto faces = [](Guns::V p, Guns::V n, Guns::V from) {
+				const Guns::V view = from - p;
+				const float side = Guns::Dot(n, view);
+				return static_cast<uint8_t>((side >= 0) | (side * side <= 0.02f * Guns::Dot(view, view)));
 			};
-			static std::vector<Placed> all;
-			all.resize(b.count);
-			for (uint32_t i = 0; i < b.count; i++)
+			const auto spot = [&](uint32_t i) {
+				const int16_t* p = source[i].at;
+				return Guns::V{p[0] * Guns::kUnit, p[1] * Guns::kUnit, p[2] * Guns::kUnit};
+			};
+			const auto way = [&](uint32_t i) {
+				const int8_t* n = source[i].n;
+				return Guns::V{n[0] * (1 / 127.0f), n[1] * (1 / 127.0f), n[2] * (1 / 127.0f)};
+			};
+			const Guns::Frame place = gun ? at * parts[source[0].bone] : at;
+			const Guns::V from_eye = eye - place.o;
+			const Guns::V from{Guns::Dot(from_eye, place.x), Guns::Dot(from_eye, place.y), Guns::Dot(from_eye, place.z)};
+			if (gun)
 			{
-				const Guns::Vertex& v = Guns::kVertices[b.First() + i];
-				Guns::V p{v.at[0] * Guns::kUnit, v.at[1] * Guns::kUnit, v.at[2] * Guns::kUnit};
-				Guns::V n{v.n[0] / 127.0f, v.n[1] / 127.0f, v.n[2] / 127.0f};
-				if (gun)
+				for (uint32_t i = 0; i < b.count; i++)
+					seen[i] = faces(spot(i), way(i), from);
+			}
+			else
+			{
+				at_hand.resize(b.count);
+				way_hand.resize(b.count);
+				for (uint32_t i = 0; i < b.count; i++)
 				{
-					if (v.bone != Guns::kBody)
-						p = parts[v.bone].At(p), n = parts[v.bone].Dir(n);
-				}
-				else
-				{
-					const Guns::V p0 = bones[v.bone].At(p), n0 = bones[v.bone].Dir(n);
+					const Guns::Vertex& v = source[i];
+					Guns::V p = bones[v.bone].At(spot(i)), n = bones[v.bone].Dir(way(i));
 					if (v.w2)
 					{
 						const float t = v.w2 / 255.0f;
-						p = p0 + (bones[v.bone2].At(p) - p0) * t;
-						n = Guns::Unit(n0 + (bones[v.bone2].Dir(n) - n0) * t);
+						p = p + (bones[v.bone2].At(spot(i)) - p) * t;
+						n = Guns::Unit(n + (bones[v.bone2].Dir(way(i)) - n) * t);
 					}
-					else
-						p = p0, n = n0;
 					if (left)
 						p.x = -p.x, n.x = -n.x;
+					at_hand[i] = p;
+					way_hand[i] = n;
+					seen[i] = faces(p, n, from);
 				}
-				p = at.At(p);
-				n = at.Dir(n);
-				const Guns::V view = eye - p;
-				const float side = Guns::Dot(n, view);
-				all[i] = {p, n, side < 0 && side * side > 0.02f * Guns::Dot(view, view) * Guns::Dot(n, n), 0};
 			}
 			const uint16_t* in = Guns::kIndices + b.index;
 			uint8_t* out = s_host->ram + vertices + c.points * 36;
+			const size_t had = c.chain.size();
+			c.chain.resize(had + 2 * b.indices + 8);
+			uint16_t* made = c.chain.data() + had;
+			const uint16_t* const first = c.chain.data();
 			const auto put = [&](uint16_t v) {
-				Placed& p = all[v];
-				if (!p.as)
+				if (!as[v])
 				{
-					uint32_t& colour = shades[b.First() + v];
-					if (shade || !colour)
+					const Guns::V p = place.At(gun ? spot(v) : at_hand[v]);
+					if (shade || !colours[v])
 					{
-						const Guns::Rgb k = Guns::Shade(c.lamps, Guns::kVertices[b.First() + v], p.n, Guns::Unit(eye - p.at));
-						colour = Guns::Byte(k.r) | Guns::Byte(k.g) << 8 | Guns::Byte(k.b) << 16 | 0xFF000000u;
+						const Guns::Rgb k = Guns::Shade(c.lamps, source[v], place.Dir(gun ? way(v) : way_hand[v]), Guns::Unit(eye - p));
+						colours[v] = Guns::Byte(k.r) | Guns::Byte(k.g) << 8 | Guns::Byte(k.b) << 16 | 0xFF000000u;
 					}
-					std::memcpy(out, &p.at, 12);
-					std::memcpy(out + 12, &colour, 4);
+					std::memcpy(out, &p, 12);
+					std::memcpy(out + 12, &colours[v], 4);
 					std::memcpy(out + 16, kRest, 20);
 					out += 36;
-					p.as = static_cast<uint16_t>(++c.points);
+					as[v] = static_cast<uint16_t>(++c.points);
 				}
-				c.chain.push_back(p.as - 1);
+				*made++ = as[v] - 1;
 			};
 			const auto hidden = [&](uint32_t t) {
-				return in[t] == in[t + 1] || in[t + 1] == in[t + 2] || in[t] == in[t + 2] || (all[in[t]].away && all[in[t + 1]].away && all[in[t + 2]].away);
+				const uint16_t x = in[t], y = in[t + 1], z = in[t + 2];
+				return !(seen[x] | seen[y] | seen[z]) || x == y || y == z || x == z;
 			};
 			uint32_t last = 0; // the first triangle not yet dealt with
 			const uint32_t triangles = b.indices >= 3 ? b.indices - 2 : 0;
@@ -2650,21 +2713,20 @@ namespace VR::GameDriver::Games
 				uint32_t end = last + 1, gap = 0;
 				for (uint32_t t = end; t < triangles && gap < 4; t++)
 					gap = hidden(t) ? gap + 1 : (end = t + 1, 0);
-				if (!c.chain.empty())
+				if (made != first)
 				{
-					c.chain.push_back(c.chain.back());
+					*made = made[-1];
+					made++;
 					put(in[last]);
 				}
 				for (uint32_t i = last; i < end + 2; i++)
 					put(in[i]);
 				last = end;
 			}
+			c.chain.resize(made - first);
 			// What is hidden now gets its light anew once it shows.
 			for (uint32_t i = 0; i < b.count; i++)
-			{
-				if (!all[i].as)
-					shades[b.First() + i] = 0;
-			}
+				colours[i] = as[i] ? colours[i] : 0;
 		}
 
 		/// His car's body is about to be drawn, after the people in it: this inside takes its place, drawn by the game's own
