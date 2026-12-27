@@ -303,6 +303,9 @@ namespace PSXRImmersive
 					d2 += (fs.eyes[1].position[i] - fs.eyes[0].position[i]) * (fs.eyes[1].position[i] - fs.eyes[0].position[i]);
 				if (const float half = 0.5f * std::sqrt(d2); half > 0.02f && half < 0.05f)
 					s_half_ipd = half;
+				// For a game whose lens can be held to the headset's: the farther edge of the two eyes' views.
+				for (const retro_vr_eye_state& eye : fs.eyes)
+					head.view_tan = std::max({head.view_tan, eye.fov_tan[0], eye.fov_tan[1]});
 			}
 			else
 			{
@@ -327,10 +330,20 @@ namespace PSXRImmersive
 		VR::CameraDriver::SetHead(head);
 	}
 
-	bool Tracked()
+	bool Tracked(unsigned take)
 	{
 		std::lock_guard lock(s_mutex);
-		s_tracked = s_enabled && VR::CameraDriver::GetStatus().tracking;
+		const VR::CameraDriver::Status st = VR::CameraDriver::GetStatus();
+		if (st.look)
+		{
+			// A take for each vsync says whether the frame's camera had the head: the picture goes from the screen to
+			// the view with the frame that was drawn for it, and back.
+			VR::CameraDriver::Take t;
+			s_tracked = s_enabled && st.armed && VR::CameraDriver::TakeBefore(take, st.look_frame_age, &t) && t.serial &&
+			            s_handed[t.serial % kHanded].serial == t.serial;
+		}
+		else
+			s_tracked = s_enabled && st.tracking;
 		return s_tracked;
 	}
 
@@ -341,7 +354,8 @@ namespace PSXRImmersive
 			return;
 		VR::CameraDriver::Take t;
 		const Handed* h = nullptr;
-		if (VR::CameraDriver::TakeBefore(take, TakesBack(), &t))
+		const VR::CameraDriver::Status st = VR::CameraDriver::GetStatus();
+		if (VR::CameraDriver::TakeBefore(take, st.look ? st.look_frame_age : TakesBack(), &t))
 		{
 			const Handed& c = s_handed[t.serial % kHanded];
 			if (t.serial && c.serial == t.serial)
@@ -364,6 +378,12 @@ namespace PSXRImmersive
 		const bool own_eyes = stereo && t.units_per_metre > 0.0f;
 		for (int i = 0; i < 3 && !own_eyes; i++)
 			fs.eyes[0].position[i] = fs.eyes[1].position[i] = 0.5f * (h->fs.eyes[0].position[i] + h->fs.eyes[1].position[i]);
+		if (t.yaw_only)
+		{
+			// The game's camera turned left and right with the head and did nothing else: neither does the picture.
+			const float q[4] = {0.0f, std::sin(t.yaw_rad * 0.5f), 0.0f, std::cos(t.yaw_rad * 0.5f)};
+			std::memcpy(fs.eyes[0].orientation, q, sizeof(q));
+		}
 		std::memcpy(fs.eyes[1].orientation, fs.eyes[0].orientation, sizeof(fs.eyes[1].orientation));
 		if (t.fov_tan_v > 0.0f)
 		{
@@ -412,6 +432,16 @@ namespace PSXRImmersive
 			st.has_profile ? "found" : "none");
 	}
 
+	void BeforeStateSave()
+	{
+		VR::CameraDriver::BeforeStateSave();
+	}
+
+	void AfterStateSave()
+	{
+		VR::CameraDriver::AfterStateSave();
+	}
+
 	void OnStateLoaded()
 	{
 		std::lock_guard lock(s_mutex);
@@ -424,6 +454,7 @@ namespace PSXRImmersive
 	{
 		std::lock_guard lock(s_mutex);
 		s_tracked = false;
+		VR::CameraDriver::OnGameUnloaded();
 		GSPsxrEyes::s_shift.store(-1.0f, std::memory_order_relaxed);
 		s_poses_refused = false;
 		s_poses_sent = s_poses_missed = 0;

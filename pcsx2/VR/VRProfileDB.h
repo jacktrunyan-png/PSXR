@@ -3,8 +3,8 @@
 
 // PSXR: ported from PenguinScreen2 (PenguinVRLab/PenguinScreen2, pcsx2/VR/VRProfileDB.h), cut down to the
 // camera block of a profile (head pose into the game's EE memory) and the lookup by serial and CRC. The
-// screen, stereo, fov, projection, controls and hands blocks are not part of PSXR's port: their keys are
-// read past. PSXR's own additions are marked "PSXR:".
+// screen, stereo, projection, controls and hands blocks are not part of PSXR's port: their keys are read past.
+// The fov block is read only for a game with a directLook aim. PSXR's own additions are marked "PSXR:".
 
 #pragma once
 
@@ -14,6 +14,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace VR::ProfileDB
@@ -147,6 +148,42 @@ namespace VR::ProfileDB
 		/// `scaleAddress`: two floats a cave multiplies the projection's scales with (across, up and down): one over how
 		/// much wider and taller than its own the game draws its picture (0: its own). 0: the profile has no such cave.
 		u32 scale_address = 0;
+		/// `model: invtan` with `readback`, `tanX` and `tanY` instead of a field of view: a float the game keeps its
+		/// projection's scale in, and half the picture's width and height as tangents when it is 1; both are divided by
+		/// it (PenguinScreen2's projection.frustum). 0: the lens is `fov`.
+		u32 invtan_address = 0;
+		float tan_x = 0.0f;
+		float tan_y = 0.0f;
+	};
+
+	// directLook's `aim` (PenguinScreen2's CameraDirectLever, kind Aim): a hook on the instruction at `hook`, where the
+	// game holds `expect` and a register points at the camera's look direction (or two at its eye and target). PSXR: the
+	// `yaw` and `pitch` levers, callers and fitted angles are not ported.
+	struct CameraDirectLook
+	{
+		u32 hook_address = 0;
+		u32 expect = 0;
+		u8 reg = 0;     ///< the direction's, or the target's
+		u8 eye_reg = 0; ///< 0: `reg` holds a direction
+		bool carry_yaw = true;
+		bool carry_pitch = true;
+		float yaw_sign = 1.0f;
+		float pitch_sign = 1.0f;
+		float max_yaw_deg = 80.0f;
+		float max_pitch_deg = 30.0f;
+		std::vector<CameraGuard> when;
+		/// PSXR: `frameAge`: vsyncs from the one after a turn to the one that shows the picture drawn with it.
+		u32 frame_age = 2;
+		static constexpr u32 kMaxFrameAge = 12;
+	};
+
+	// PSXR: the one lever and scene of a `fov` block that PSXR drives (LensLever.h).
+	struct LensLever
+	{
+		u32 address = 0;
+		std::vector<std::pair<float, float>> pairs; ///< the lever's value, the field of view across in degrees
+		float k = 0.0f;                             ///< value times tan(half of it), from the pairs (FitLens)
+		std::vector<CameraGuard> when;
 	};
 
 	struct CameraBase
@@ -197,7 +234,9 @@ namespace VR::ProfileDB
 		std::vector<CameraSilence> silence;
 		std::vector<CameraCodeHook> code_hooks;
 		bool requires_world_projection = false;
-		// PSXR: blocks of PenguinScreen2's camera that this port does not drive (padLook, directLook).
+		std::optional<CameraDirectLook> direct_look;
+		std::optional<LensLever> lens_lever; // PSXR: from the profile's fov block, with direct_look only
+		// PSXR: blocks of PenguinScreen2's camera that this port does not drive (padLook, a directLook it can't).
 		std::vector<std::string> not_ported;
 
 		/// PSXR: the head moves this game's camera through this port (the core's immersive_ok read-back). Constant
@@ -206,7 +245,7 @@ namespace VR::ProfileDB
 		{
 			if (requires_world_projection)
 				return false;
-			if (!matrix_writes.empty() || !head_basis.empty())
+			if (!matrix_writes.empty() || !head_basis.empty() || direct_look.has_value())
 				return true;
 			for (const CameraCodeHook& h : code_hooks)
 			{

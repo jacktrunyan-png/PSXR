@@ -61,6 +61,7 @@ add_pcsx2_test(core_test
 	ee_cycle_rate_sampler_tests.cpp
 	memcard_folder_tests.cpp
 	embedded_resources_tests.cpp
+	vr_direct_look_tests.cpp
 	MockMemoryInterface.h
 	StubHost.cpp
 )
@@ -68,6 +69,10 @@ add_pcsx2_test(core_test
 # The game database tests parse the real GameIndex.yaml and the mobile overlay from the source tree.
 set_source_files_properties(iop_thread_gamedb_tests.cpp PROPERTIES COMPILE_DEFINITIONS
 	"ARMSX2_GAMEINDEX_YAML=\"${CMAKE_SOURCE_DIR}/bin/resources/GameIndex.yaml\";ARMSX2_GAMEDB_OVERLAY_YAML=\"${CMAKE_SOURCE_DIR}/bin/resources-overlay/armsx2_overrides.yaml\"")
+
+# PSXR: the directLook tests parse the shipped VR profile from the source tree.
+set_source_files_properties(vr_direct_look_tests.cpp PROPERTIES COMPILE_DEFINITIONS
+	"PSXR_SOURCE_RESOURCES=\"${CMAKE_SOURCE_DIR}/bin/resources\"")
 
 # The embedded-resources test compares the renderer's shader text with the file in the source tree.
 set_source_files_properties(embedded_resources_tests.cpp PROPERTIES COMPILE_DEFINITIONS

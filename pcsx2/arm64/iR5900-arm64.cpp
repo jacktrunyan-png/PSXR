@@ -52,6 +52,7 @@
 #include "common/Perf.h"
 
 #include "DebugTools/Breakpoints.h"
+#include "VR/ExecHook.h" // PSXR: directLook
 
 namespace a64 = vixl::aarch64;
 
@@ -5468,6 +5469,15 @@ static void recRecompile(const u32 startpc)
 
 		cpuRegs.code = memRead32(i);
 
+		// PSXR: a look hook (VR/ExecHook.h) gets a block of its own to start.
+		// `i` is never a delay slot here: the scan steps over those of
+		// continuation sites, and every other branch ends the block.
+		if (i != startpc && VR::ExecHook::WantsBlockAt(HWADDR(i), cpuRegs.code))
+		{
+			s_nEndBlock = i;
+			break;
+		}
+
 		// Timeout loop pattern matching
 		if (is_timeout_loop)
 		{
@@ -5617,6 +5627,24 @@ StartRecomp:
 
 	// Self-modifying code detection: generate inline memory checks for manual blocks.
 	const bool is_manual_block = memory_protect_recompiled_code(startpc, (s_nEndBlock - startpc) >> 2);
+
+	// PSXR: this block starts with a look hook: call it, with the guest's
+	// registers in memory, before the first instruction. After the self-modifying
+	// code check, which leaves for the dispatcher and comes back in at the top:
+	// a hook before it would run twice. Still the prologue, so as for the EELOAD
+	// hooks above: nothing but the pins and the cycle delta is in host registers,
+	// and both are written back before the call and read again after it (OnHit
+	// writes guest RAM, which may fault into recClear, but no register).
+	const bool has_vr_hook = VR::ExecHook::WantsBlockAt(HWADDR(startpc), memRead32(startpc));
+	if (has_vr_hook)
+	{
+		armFlushCycleDelta();
+		armFlushEEGPRPins();
+		armAsm->Mov(RWARG1, startpc);
+		armEmitCall((void*)VR::ExecHook::OnHit);
+		armReloadCycleDelta();
+		armReloadEEGPRPins();
+	}
 
 	// Infinite (wait) loop detection — verbatim port of the x86 hazard
 	// tracker (ix86-32/iR5900.cpp:2438-2515), replacing the old all-NOP-only
@@ -5822,7 +5850,8 @@ StartRecomp:
 		// SetBranchBackedge for the full contract.
 		s_loopResident = false;
 		s_loopBackedgeEmitted = false;
-		if (s_branchLoopable && s_branchTo == startpc && !s_nBlockFF && !is_manual_block)
+		if (s_branchLoopable && s_branchTo == startpc && !s_nBlockFF && !is_manual_block &&
+			!has_vr_hook) // PSXR: the hook runs each time round
 		{
 			const int ninsts = static_cast<int>((s_nEndBlock - startpc) / 4);
 			int uses[32] = {};

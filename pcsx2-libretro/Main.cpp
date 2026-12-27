@@ -2823,7 +2823,9 @@ RETRO_API bool retro_serialize(void* data, size_t size)
 		if (!VMManager::HasValidVM())
 			return;
 		Error error;
+		PSXRImmersive::BeforeStateSave(); // PSXR Immersive: the game's own lens in the state
 		std::unique_ptr<ArchiveEntryList> elist = SaveState_DownloadState(&error);
+		PSXRImmersive::AfterStateSave();
 		if (!elist)
 		{
 			Console.ErrorFmt("retro_serialize: DownloadState failed: {}", error.GetDescription());

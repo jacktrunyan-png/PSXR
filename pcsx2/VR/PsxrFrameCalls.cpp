@@ -86,7 +86,7 @@ namespace PsxrFrameCalls
 		// PSXR: each eye's part of the frame, sent when it changes (none: a flat frame again).
 		// PSXR Immersive: a frame the head's pose went into is TRACKED; without stereo both eyes get the
 		// whole (mono) frame, so a tracked frame always has its two views.
-		const bool tracked = PSXRImmersive::Tracked();
+		const bool tracked = PSXRImmersive::Tracked(frame.take);
 		u32 eye[2][4];
 		std::memcpy(eye, frame.eye, sizeof(eye));
 		if (!frame.stereo && tracked)

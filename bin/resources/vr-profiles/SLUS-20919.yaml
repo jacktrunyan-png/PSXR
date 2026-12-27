@@ -26,6 +26,10 @@ SLUS-20919:
       aim:  { hook: 0x001EA2C8, expect: 0x27A20090, direction: fp, axes: yaw, yawSign: 1, pitchSign: 1, maxYawDeg: 80, maxPitchDeg: 45 }
       when:
         - { address: 0x00B2EE30, equals: 4, width: 4 }
+      # PSXR: vsyncs from a turn to the frame that shows it (PenguinScreen2's projection.timing.frameAge).
+      frameAge: 4
+    # PSXR: the lens a frame was drawn with (PenguinScreen2's projection.frustum).
+    lens: { model: invtan, readback: 0x00B2ECB0, tanX: 1.000, tanY: 0.7624 }
   fov:
     default: game
     levers:

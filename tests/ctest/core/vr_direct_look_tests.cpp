@@ -1,0 +1,249 @@
+// SPDX-FileCopyrightText: 2026 PSXR contributors
+// SPDX-License-Identifier: GPL-3.0+
+
+// PSXR: a directLook profile without a game: the turn, its limit and sign, the shipped ESPN NFL 2K5 profile as parsed,
+// and the lens held in first person and handed back.
+
+#include "VR/CameraDriver.h"
+#include "VR/ExecHook.h"
+#include "VR/LensLever.h"
+#include "VR/VRProfileDB.h"
+
+#include "Config.h"
+
+#include <bit>
+#include <cmath>
+#include <cstring>
+#include <gtest/gtest.h>
+#include <limits>
+#include <map>
+
+using namespace VR;
+
+namespace
+{
+	constexpr float kDeg = 3.14159265f / 180.0f;
+
+	class FakeRam final : public MemoryInterface
+	{
+	public:
+		std::map<u32, u32> words;
+		int writes = 0;
+
+		float F(u32 a) { return std::bit_cast<float>(words[a]); }
+		void F(u32 a, float v) { words[a] = std::bit_cast<u32>(v); }
+
+		u8 Read8(u32 a, bool* ok) override { return static_cast<u8>(Read32(a & ~3u, ok) >> (8 * (a & 3))); }
+		u16 Read16(u32 a, bool* ok) override { return static_cast<u16>(Read32(a & ~3u, ok) >> (8 * (a & 2))); }
+		u32 Read32(u32 a, bool* ok) override
+		{
+			if (ok)
+				*ok = true;
+			return words[a];
+		}
+		u64 Read64(u32 a, bool* ok) override { return Read32(a, ok) | (static_cast<u64>(Read32(a + 4, ok)) << 32); }
+		u128 Read128(u32 a, bool* ok) override
+		{
+			u128 v;
+			v.lo = Read64(a, ok);
+			v.hi = Read64(a + 8, ok);
+			return v;
+		}
+		bool ReadBytes(u32 a, void* dest, u32 size) override
+		{
+			for (u32 i = 0; i < size; i++)
+				static_cast<u8*>(dest)[i] = Read8(a + i, nullptr);
+			return true;
+		}
+		bool Write8(u32, u8) override { return false; }
+		bool Write16(u32, u16) override { return false; }
+		bool Write32(u32 a, u32 v) override
+		{
+			words[a] = v;
+			writes++;
+			return true;
+		}
+		bool Write64(u32, u64) override { return false; }
+		bool Write128(u32, u128) override { return false; }
+		bool WriteBytes(u32 a, const void* src, u32 size) override
+		{
+			if (size != 4)
+				return false;
+			u32 v;
+			std::memcpy(&v, src, 4);
+			return Write32(a, v);
+		}
+		bool CompareBytes(u32, const void*, u32) override { return false; }
+	};
+
+	class DirectLookProfile : public ::testing::Test
+	{
+	protected:
+		void SetUp() override
+		{
+			m_resources = EmuFolders::Resources;
+			m_data = EmuFolders::DataRoot;
+			EmuFolders::Resources = PSXR_SOURCE_RESOURCES;
+			EmuFolders::DataRoot = "/nonexistent";
+			ProfileDB::Reset();
+		}
+		void TearDown() override
+		{
+			EmuFolders::Resources = m_resources;
+			EmuFolders::DataRoot = m_data;
+			ProfileDB::Reset();
+		}
+		static const ProfileDB::CameraProfile& Nfl()
+		{
+			const ProfileDB::Profile* p = ProfileDB::Lookup("SLUS-20919", 0x42F9D5AF);
+			return p->camera.value();
+		}
+		std::string m_resources, m_data;
+	};
+} // namespace
+
+TEST(DirectLookMath, TurnsAboutTheVerticalAndKeepsTheRest)
+{
+	const float eye[3] = {};
+	for (const float deg : {-80.0f, -33.0f, -1.0f, 1.0f, 45.0f, 80.0f})
+	{
+		float v[3] = {0.3f, -0.4f, 1.7f};
+		const float h = std::hypot(v[0], v[2]), before = std::atan2(v[0], v[2]);
+		ASSERT_TRUE(ExecHook::AimLookAt(eye, v, deg * kDeg, 0.0f));
+		EXPECT_EQ(v[1], -0.4f);
+		EXPECT_NEAR(std::hypot(v[0], v[2]), h, 1e-5f);
+		EXPECT_NEAR(std::atan2(v[0], v[2]) - before, deg * kDeg, 1e-5f);
+		ASSERT_TRUE(ExecHook::AimLookAt(eye, v, -deg * kDeg, 0.0f));
+		EXPECT_NEAR(v[0], 0.3f, 1e-5f);
+		EXPECT_NEAR(v[2], 1.7f, 1e-5f);
+	}
+	// About a point, and with pitch: the distance stays, and never over the top.
+	const float at[3] = {10, 5, -3};
+	float t[3] = {10, 5, -1};
+	ASSERT_TRUE(ExecHook::AimLookAt(at, t, 90 * kDeg, 200 * kDeg));
+	EXPECT_NEAR(std::hypot(t[0] - at[0], t[1] - at[1], t[2] - at[2]), 2.0f, 1e-4f);
+	EXPECT_NEAR(std::asin((t[1] - at[1]) / 2.0f), 89 * kDeg, 1e-3f);
+}
+
+TEST(DirectLookMath, NothingToTurnIsLeftAlone)
+{
+	const float eye[3] = {};
+	const float nan = std::numeric_limits<float>::quiet_NaN(), inf = std::numeric_limits<float>::infinity();
+	const float bad[][3] = {{0, 0, 0}, {0, 1, 0}, {nan, 0, 1}, {0, inf, 1}};
+	for (const auto& b : bad)
+	{
+		float v[3] = {b[0], b[1], b[2]};
+		EXPECT_FALSE(ExecHook::AimLookAt(eye, v, 0.5f, 0.0f));
+		EXPECT_EQ(std::memcmp(v, b, sizeof(v)), 0);
+	}
+	float v[3] = {0.1f, 0.2f, 0.3f};
+	const float same[3] = {0.1f, 0.2f, 0.3f};
+	EXPECT_FALSE(ExecHook::AimLookAt(eye, v, nan, 0.0f));
+	EXPECT_TRUE(ExecHook::AimLookAt(eye, v, 0.0f, 0.0f));
+	EXPECT_EQ(std::memcmp(v, same, sizeof(v)), 0);
+}
+
+TEST(DirectLookMath, Gates)
+{
+	EXPECT_TRUE(ExecHook::GateHolds({0, 4, 4, false}, 4));
+	EXPECT_FALSE(ExecHook::GateHolds({0, 4, 4, false}, 0x104));
+	EXPECT_TRUE(ExecHook::GateHolds({0, 4, 1, false}, 0x104));
+	EXPECT_FALSE(ExecHook::GateHolds({0, 4, 2, true}, 0x10004));
+	EXPECT_FALSE(ExecHook::HasDelaySlot(0x27A20090));
+	for (const u32 op : {0x0C000000u, 0x03E00008u, 0x14400003u, 0x04110001u, 0x45000001u, 0x50400001u})
+		EXPECT_TRUE(ExecHook::HasDelaySlot(op)) << std::hex << op;
+}
+
+TEST_F(DirectLookProfile, Nfl2k5AsShipped)
+{
+	EXPECT_EQ(ProfileDB::Lookup("SLUS-20919", 0x12345678), nullptr);
+	ASSERT_NE(ProfileDB::Lookup("SLUS-20919", 0xC0272027), nullptr);
+	ASSERT_NE(ProfileDB::Lookup("SLUS-20919", 0x42F9D5AF), nullptr);
+	const ProfileDB::CameraProfile& cam = Nfl();
+	EXPECT_TRUE(cam.Drivable());
+	ASSERT_TRUE(cam.direct_look.has_value());
+	const ProfileDB::CameraDirectLook& dl = cam.direct_look.value();
+	EXPECT_EQ(dl.hook_address, 0x001EA2C8u);
+	EXPECT_EQ(dl.expect, 0x27A20090u);
+	EXPECT_EQ(dl.reg, 30);
+	EXPECT_EQ(dl.eye_reg, 0);
+	EXPECT_TRUE(dl.carry_yaw);
+	EXPECT_FALSE(dl.carry_pitch);
+	EXPECT_EQ(dl.yaw_sign, 1.0f);
+	EXPECT_EQ(dl.max_yaw_deg, 80.0f);
+	EXPECT_EQ(dl.frame_age, 4u);
+	ASSERT_EQ(dl.when.size(), 1u);
+	EXPECT_EQ(dl.when[0].ee_address, 0x00B2EE30u);
+	EXPECT_EQ(dl.when[0].equals, 4u);
+	EXPECT_EQ(dl.when[0].width, 4);
+	ASSERT_TRUE(cam.lens.has_value());
+	EXPECT_EQ(cam.lens->invtan_address, 0x00B2ECB0u);
+	ASSERT_TRUE(cam.lens_lever.has_value());
+	EXPECT_EQ(cam.lens_lever->address, 0x00B2EE50u);
+	ASSERT_EQ(cam.lens_lever->pairs.size(), 3u);
+	EXPECT_NEAR(cam.lens_lever->k, 17.5f, 0.3f);
+	EXPECT_EQ(cam.not_ported, std::vector<std::string>{"padLook"});
+}
+
+TEST_F(DirectLookProfile, HeadIsLimitedAndPitchNeverApplied)
+{
+	const ProfileDB::CameraDirectLook& dl = Nfl().direct_look.value();
+	EXPECT_NEAR(CameraDriver::PlanLook(dl, 0.5f, 0.4f).yaw_rad, 0.5f, 1e-6f);
+	EXPECT_NEAR(CameraDriver::PlanLook(dl, 3.0f, 0.4f).yaw_rad, 80 * kDeg, 1e-5f);
+	EXPECT_NEAR(CameraDriver::PlanLook(dl, -3.0f, 0.4f).yaw_rad, -80 * kDeg, 1e-5f);
+	EXPECT_EQ(CameraDriver::PlanLook(dl, 0.5f, 0.4f).pitch_rad, 0.0f);
+	EXPECT_EQ(CameraDriver::PlanLook(dl, std::nanf(""), 0.0f).yaw_rad, 0.0f);
+}
+
+TEST_F(DirectLookProfile, LensIsHeldInFirstPersonAndHandedBack)
+{
+	const ProfileDB::LensLever& lever = Nfl().lens_lever.value();
+	constexpr u32 scene = 0x00B2EE30;
+	FakeRam ram;
+	LensHold hold;
+	ram.F(lever.address, 21.0f);
+	ram.words[scene] = 0;
+	for (int i = 0; i < 10; i++)
+		EXPECT_FALSE(hold.Step(lever, 1.0f, ram));
+	EXPECT_EQ(ram.writes, 0); // any other camera: nothing written
+
+	ram.words[scene] = 4;
+	for (u32 i = 1; i < LensHold::kDebounceVsyncs; i++)
+		EXPECT_FALSE(hold.Step(lever, 1.0f, ram));
+	EXPECT_EQ(ram.F(lever.address), 21.0f);
+	EXPECT_TRUE(hold.Step(lever, 1.0f, ram));
+	EXPECT_NEAR(ram.F(lever.address), lever.k, 1e-4f); // tan 1: 90 degrees
+
+	// A save state holds the game's own.
+	hold.BeforeSave(ram);
+	EXPECT_EQ(ram.F(lever.address), 21.0f);
+	hold.AfterSave(ram);
+	EXPECT_NEAR(ram.F(lever.address), lever.k, 1e-4f);
+
+	// Beyond what was measured: the widest that was.
+	EXPECT_TRUE(hold.Step(lever, 5.0f, ram));
+	EXPECT_NEAR(ram.F(lever.address), 12.6f, 1e-4f);
+
+	// The game writes its own meanwhile: that one goes back.
+	ram.F(lever.address, 24.0f);
+	EXPECT_TRUE(hold.Step(lever, 1.0f, ram));
+	ram.words[scene] = 1;
+	for (u32 i = 0; i < LensHold::kDebounceVsyncs; i++)
+		hold.Step(lever, 1.0f, ram);
+	EXPECT_FALSE(hold.Held());
+	EXPECT_EQ(ram.F(lever.address), 24.0f);
+
+	// Immersive off in first person: at once. What the game wrote last is never written over.
+	ram.words[scene] = 4;
+	for (u32 i = 0; i < LensHold::kDebounceVsyncs; i++)
+		hold.Step(lever, 1.0f, ram);
+	EXPECT_TRUE(hold.Release(ram));
+	EXPECT_EQ(ram.F(lever.address), 24.0f);
+	EXPECT_FALSE(hold.Release(ram));
+
+	// No headset view known: the game keeps its lens.
+	hold.Forget();
+	for (int i = 0; i < 6; i++)
+		EXPECT_FALSE(hold.Step(lever, 0.0f, ram));
+	EXPECT_EQ(ram.F(lever.address), 24.0f);
+}

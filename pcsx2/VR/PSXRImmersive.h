@@ -18,8 +18,9 @@ namespace PSXRImmersive
 	/// Start of retro_run: the head pose for the EE's next vsync.
 	void BeforeFrame(retro_environment_t env);
 
-	/// The camera driver wrote the head into the game's camera at the last vsync: the frame is tracked.
-	bool Tracked();
+	/// The camera driver wrote the head into the game's camera at the last vsync: the frame is tracked. For a game
+	/// with a look hook (directLook): the camera had taken the head in the frame that shows now (`take`: its Frame::take).
+	bool Tracked(unsigned take);
 
 	/// A tracked frame is about to be presented: the eyes and lens it was drawn with
 	/// (RETRO_ENVIRONMENT_PSXR_SET_VIEW_POSES). `take`: VKLibretro::Frame::take.
@@ -28,6 +29,10 @@ namespace PSXRImmersive
 
 	/// End of retro_run: the armsx2_immersive_ok read-back (RETRO_ENVIRONMENT_SET_VARIABLE) when it changes.
 	void AfterFrame(retro_environment_t env);
+
+	/// The CPU thread, around taking a save state.
+	void BeforeStateSave();
+	void AfterStateSave();
 
 	/// A save state was loaded.
 	void OnStateLoaded();

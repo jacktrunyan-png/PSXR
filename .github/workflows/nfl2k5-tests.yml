@@ -1,0 +1,83 @@
+# The look hook on a real ARM64 processor: the recompiler's tests and the directLook ones.
+name: NFL 2K5 look tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [nfl2k5]
+    paths-ignore: ['**/*.md', 'src/vr/android/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nfl2k5-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  arm64:
+    name: ARM64 tests
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 240
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_COMPILERCHECK: content
+      CCACHE_SLOPPINESS: pch_defines,time_macros
+      CCACHE_MAXSIZE: 1G
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential clang lld cmake ccache curl flex bison \
+            ninja-build nasm pkg-config wget zlib1g-dev libaio-dev libasound2-dev libcurl4-openssl-dev libdbus-1-dev \
+            libdrm-dev libegl-dev libevdev-dev libfontconfig1-dev libgbm-dev libgudev-1.0-dev libinput-dev libjpeg-dev \
+            libopengl-dev libpcap-dev libpulse-dev libssl-dev libudev-dev
+      - name: Cache the libraries
+        id: deps
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .deps
+          key: nfl2k5-arm-deps-${{ hashFiles('.github/workflows/scripts/linux/build-dependencies-runner.sh', '.github/workflows/scripts/common/*.patch') }}
+      - name: Libraries
+        if: steps.deps.outputs.cache-hit != 'true'
+        run: .github/workflows/scripts/linux/build-dependencies-runner.sh "$PWD/.deps"
+      - name: Keep the libraries
+        if: steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .deps
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+      - name: Cache the compiler's work
+        id: ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: nfl2k5-arm-ccache-${{ github.sha }}
+          restore-keys: nfl2k5-arm-ccache-
+      - name: Configure
+        run: |
+          cmake -B build-tests -G Ninja -DCMAKE_BUILD_TYPE=Devel \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_EXE_LINKER_FLAGS_INIT=-fuse-ld=lld \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_PREFIX_PATH="$PWD/.deps" -DENABLE_TESTS=ON -DENABLE_RECOMPILER_TEST_HOOKS=ON \
+            -DENABLE_LIBRETRO=OFF -DENABLE_QT_UI=OFF -DENABLE_SDL_FRONTEND=OFF -DENABLE_GSRUNNER=OFF \
+            -DENABLE_SETCAP=OFF -DUSE_BACKTRACE=OFF -DX11_API=OFF -DWAYLAND_API=OFF
+      - name: Build
+        run: cmake --build build-tests --target recompiler_tests core_test
+      - name: Keep the compiler's work
+        if: always() && steps.ccache.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - name: Look hook
+        run: |
+          export LD_LIBRARY_PATH="$PWD/.deps/lib"
+          "$(find build-tests -name recompiler_tests -type f | head -1)" --gtest_filter='EeRecExecHook.*'
+          "$(find build-tests -name core_test -type f | head -1)" --gtest_filter='DirectLook*'
+      - name: The rest of the EE recompiler
+        if: always()
+        run: |
+          export LD_LIBRARY_PATH="$PWD/.deps/lib"
+          "$(find build-tests -name recompiler_tests -type f | head -1)" --gtest_filter='EeRec*' --gtest_brief=1

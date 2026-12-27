@@ -105,6 +105,7 @@ add_pcsx2_test(recompiler_tests
 	ee_rec_shift_tests.cpp
 	ee_rec_skipmpeg_tests.cpp
 	ee_rec_smc_manual_tests.cpp
+	ee_rec_exec_hook_tests.cpp
 	ee_rec_smc_tests.cpp
 	ee_rec_timeout_loop_tests.cpp
 	ee_rec_tlb_divert_tests.cpp

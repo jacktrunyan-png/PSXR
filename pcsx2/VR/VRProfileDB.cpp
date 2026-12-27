@@ -3,12 +3,14 @@
 
 // PSXR: ported from PenguinScreen2 (PenguinVRLab/PenguinScreen2, pcsx2/VR/VRProfileDB.cpp): the camera block's
 // parser (writes, matrixWrites, base, guards, silence, codeHooks, requiresWorldProjection) as he wrote it, with
-// the stereo/screen/fov/projection/controls/hands parsers, variant lists, the launch-time validation dialog and
+// the stereo/screen/projection/controls/hands parsers, variant lists, the launch-time validation dialog and
 // the user-folder seeding left out. File loading and lookup are PSXR's own, smaller: shipped folder
 // <resources>/vr-profiles, then <data>/vr-profiles (a user file overrides the shipped one for its serial), then
 // $PSXR_VR_PROFILES_DIR for development. PSXR additions are marked "PSXR:".
 
 #include "VR/VRProfileDB.h"
+#include "VR/ExecHook.h"
+#include "VR/LensLever.h"
 
 #include "Config.h"
 
@@ -586,12 +588,160 @@ namespace
 		readOptionalFloat(serial, n, "unitsPerMetre", "camera.lens unitsPerMetre", lens.units_per_metre);
 		if (!(lens.units_per_metre >= 0.0f && lens.units_per_metre < 100000.0f))
 			lens.units_per_metre = 0.0f;
+		if (n.has_child("model"))
+		{
+			address("readback", lens.invtan_address);
+			readOptionalFloat(serial, n, "tanX", "camera.lens tanX", lens.tan_x);
+			readOptionalFloat(serial, n, "tanY", "camera.lens tanY", lens.tan_y);
+			if (!StringUtil::compareNoCase(nodeVal(n["model"]), "invtan") || !lens.invtan_address ||
+				!(lens.tan_x > 0.0f && lens.tan_x < 10.0f) || !(lens.tan_y > 0.0f && lens.tan_y < 10.0f))
+			{
+				Console.WarningFmt("(VR) ProfileDB: Serial '{}' camera.lens model needs to be invtan, with readback, tanX and tanY; ignoring it.", serial);
+				return;
+			}
+			cam.lens = lens;
+			return;
+		}
 		if (!lens.fov_address && !(lens.fov_deg > 1.0f && lens.fov_deg < 179.0f))
 		{
 			Console.WarningFmt("(VR) ProfileDB: Serial '{}' camera.lens has no fovAddress or fov; ignoring it.", serial);
 			return;
 		}
 		cam.lens = lens;
+	}
+
+	std::optional<u8> parseRegister(const std::string_view text)
+	{
+		static const char* const names[32] = {"zero", "at", "v0", "v1", "a0", "a1", "a2", "a3", "t0", "t1", "t2",
+			"t3", "t4", "t5", "t6", "t7", "s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "t8", "t9", "k0", "k1",
+			"gp", "sp", "fp", "ra"};
+		for (u8 i = 0; i < 32; i++)
+		{
+			if (StringUtil::compareNoCase(text, names[i]))
+				return i;
+		}
+		const std::optional<u32> n = StringUtil::FromChars<u32>(text);
+		if (n.has_value() && n.value() <= 31)
+			return static_cast<u8>(n.value());
+		return std::nullopt;
+	}
+
+	// directLook's aim, as PenguinScreen2 reads it. The text returned says why it can't be used; empty: read.
+	std::string parseDirectLook(const std::string_view serial, const ryml::ConstNodeRef& dnode, VR::ProfileDB::CameraDirectLook& dl)
+	{
+		if (!dnode.is_map())
+			return "it is not a map";
+		if (dnode.has_child("yaw") || dnode.has_child("pitch") || !dnode.has_child("aim") || !dnode["aim"].is_map())
+			return "PSXR drives its `aim` lever only";
+		const ryml::ConstNodeRef n = dnode["aim"];
+		if (n.has_child("caller") || n.has_child("callerAt"))
+			return "PSXR has no `caller`";
+		if (dnode.has_child("angles") && !StringUtil::compareNoCase(nodeVal(dnode["angles"]), "head"))
+			return "PSXR has no `angles` but head";
+		const std::optional<u32> hook = n.has_child("hook") ? parseAddress(nodeVal(n["hook"])) : std::nullopt;
+		const std::optional<u32> expect = n.has_child("expect") ? parseHexU32(nodeVal(n["expect"])) : std::nullopt;
+		if (!hook.has_value() || hook.value() == 0 || (hook.value() & 3) != 0 || !inMainRam(hook.value(), 4))
+			return "aim needs `hook`, the address of an instruction";
+		if (!expect.has_value() || expect.value() == 0)
+			return "aim needs `expect`, the instruction word the game holds at the hook";
+		dl.hook_address = hook.value();
+		dl.expect = expect.value();
+
+		const bool has_dir = n.has_child("direction");
+		const bool has_eye = n.has_child("eye"), has_target = n.has_child("target");
+		if (has_dir == (has_eye || has_target) || has_eye != has_target)
+			return "aim needs either `direction` or `eye` and `target`";
+		const std::optional<u8> r = parseRegister(nodeVal(n[has_dir ? "direction" : "target"]));
+		const std::optional<u8> e = has_eye ? parseRegister(nodeVal(n["eye"])) : std::optional<u8>(static_cast<u8>(0));
+		if (!r.has_value() || r.value() == 0 || !e.has_value() || (has_eye && e.value() == 0) || r.value() == e.value())
+			return "aim's registers are not two different integer registers (fp, a1, ... or 1..31)";
+		dl.reg = r.value();
+		dl.eye_reg = e.value();
+
+		if (n.has_child("axes"))
+		{
+			const std::string_view a = nodeVal(n["axes"]);
+			if (StringUtil::compareNoCase(a, "yaw"))
+				dl.carry_pitch = false;
+			else if (StringUtil::compareNoCase(a, "pitch"))
+				dl.carry_yaw = false;
+			else if (!StringUtil::compareNoCase(a, "both"))
+				return fmt::format("aim axes \"{}\" is not yaw, pitch or both", a);
+		}
+		readOptionalFloat(serial, n, "yawSign", "camera.directLook yawSign", dl.yaw_sign);
+		readOptionalFloat(serial, n, "pitchSign", "camera.directLook pitchSign", dl.pitch_sign);
+		readOptionalFloat(serial, n, "maxYawDeg", "camera.directLook maxYawDeg", dl.max_yaw_deg);
+		readOptionalFloat(serial, n, "maxPitchDeg", "camera.directLook maxPitchDeg", dl.max_pitch_deg);
+		if (std::fabs(dl.yaw_sign) != 1.0f || std::fabs(dl.pitch_sign) != 1.0f)
+			return "aim yawSign and pitchSign must be 1 or -1";
+		if (!(dl.max_yaw_deg > 0.0f && dl.max_yaw_deg <= 180.0f) || !(dl.max_pitch_deg > 0.0f && dl.max_pitch_deg <= 89.0f))
+			return "aim maxYawDeg (up to 180) or maxPitchDeg (up to 89) is out of range";
+
+		if (dnode.has_child("frameAge"))
+		{
+			const std::optional<u32> age = StringUtil::FromChars<u32>(nodeVal(dnode["frameAge"]));
+			if (!age.has_value() || age.value() > VR::ProfileDB::CameraDirectLook::kMaxFrameAge)
+				return fmt::format("frameAge is not 0 to {}", VR::ProfileDB::CameraDirectLook::kMaxFrameAge);
+			dl.frame_age = age.value();
+		}
+		if (std::string why = readGateList(serial, dnode, "when", "camera.directLook when-guard", dl.when); !why.empty())
+			return why;
+		if (dl.when.size() > static_cast<size_t>(VR::ExecHook::kGates))
+			return fmt::format("it has more than {} `when` guards", VR::ExecHook::kGates);
+		for (const VR::ProfileDB::CameraGuard& g : dl.when)
+		{
+			if (g.is_chain)
+				return "a `when` guard goes through a pointer, which the hook can't follow";
+		}
+		return {};
+	}
+
+	// The lever and scene of a `fov` block that PSXR can hold: a plain f32 with an invtan calibration, aimed at the screen.
+	std::optional<VR::ProfileDB::LensLever> parseLensLever(const std::string_view serial, const ryml::ConstNodeRef& fov)
+	{
+		if (!fov.is_map() || !fov.has_child("levers") || !fov["levers"].is_seq() || !fov.has_child("scenes") || !fov["scenes"].is_seq())
+			return std::nullopt;
+		const auto text = [](const ryml::ConstNodeRef& n, const char* key) {
+			const ryml::csubstr k = ryml::to_csubstr(key);
+			return n.is_map() && n.has_child(k) ? nodeVal(n[k]) : std::string_view();
+		};
+		for (const ryml::ConstNodeRef& scene : fov["scenes"].children())
+		{
+			if (!StringUtil::compareNoCase(text(scene, "target"), "screen"))
+				continue;
+			for (const ryml::ConstNodeRef& n : fov["levers"].children())
+			{
+				if (text(n, "name").empty() || text(n, "name") != text(scene, "lever"))
+					continue;
+				const std::optional<u32> address = parseAddress(text(n, "address"));
+				const bool plain = !n.has_child("base") && !n.has_child("rates") &&
+				                   (!n.has_child("encoding") || StringUtil::compareNoCase(text(n, "encoding"), "f32"));
+				if (!plain || !address.has_value() || !inMainRam(address.value(), 4) || (address.value() & 3) != 0 ||
+					!n.has_child("calibration") || !StringUtil::compareNoCase(text(n["calibration"], "model"), "invtan") ||
+					!n["calibration"].has_child("pairs") || !n["calibration"]["pairs"].is_seq())
+					continue;
+				VR::ProfileDB::LensLever lever;
+				lever.address = address.value();
+				bool pairs_ok = true;
+				for (const ryml::ConstNodeRef& p : n["calibration"]["pairs"].children())
+				{
+					const bool two = p.is_seq() && p.num_children() == 2;
+					const std::optional<float> c = two ? parseWholeFloat(nodeVal(p[0]), "fov pair") : std::nullopt;
+					const std::optional<float> d = two ? parseWholeFloat(nodeVal(p[1]), "fov pair") : std::nullopt;
+					if (c.has_value() && d.has_value())
+						lever.pairs.emplace_back(c.value(), d.value());
+					else
+						pairs_ok = false;
+				}
+				// Without its guards the lens would change in every scene.
+				if (!pairs_ok || !VR::FitLens(lever) || !readGateList(serial, scene, "when", "fov when-guard", lever.when).empty() ||
+					lever.when.empty())
+					continue;
+				return lever;
+			}
+		}
+		Console.WarningFmt("(VR) ProfileDB: Serial '{}' fov has no lever PSXR can hold; the game keeps its own lens.", serial);
+		return std::nullopt;
 	}
 
 	bool parseBase(const std::string_view serial, const ryml::ConstNodeRef& bnode, VR::ProfileDB::CameraBase& base)
@@ -786,11 +936,23 @@ namespace
 			}
 		}
 
-		// PSXR: padLook (head yaw sent as the right stick) and directLook (exec hooks on the EE) are not ported.
-		for (const char* key : {"padLook", "directLook"})
+		// PSXR: padLook (head yaw sent as the right stick) is not ported.
+		if (cnode.has_child("padLook"))
+			cam.not_ported.emplace_back("padLook");
+		if (cnode.has_child("directLook"))
 		{
-			if (cnode.has_child(ryml::to_csubstr(key)))
-				cam.not_ported.emplace_back(key);
+			CameraDirectLook dl;
+			std::string why = parseDirectLook(serial, cnode["directLook"], dl);
+			// PSXR: the headset shows the picture at the lens it was drawn with, so that has to be known.
+			if (why.empty() && (!cam.lens.has_value() || !cam.lens->invtan_address))
+				why = "the profile has no camera.lens with `model: invtan`, which showing its picture needs";
+			if (why.empty())
+				cam.direct_look = std::move(dl);
+			else
+			{
+				cam.not_ported.emplace_back("directLook");
+				Console.WriteLnFmt("(VR) ProfileDB: Serial '{}' camera.directLook is not used: {}.", serial, why);
+			}
 		}
 
 		if (cnode.has_child("requiresWorldProjection"))
@@ -807,7 +969,7 @@ namespace
 		}
 
 		if (cam.writes.empty() && cam.matrix_writes.empty() && cam.head_basis.empty() &&
-			cam.code_hooks.empty() &&
+			cam.code_hooks.empty() && !cam.direct_look.has_value() &&
 			cam.not_ported.empty())
 		{
 			Console.WarningFmt("(VR) ProfileDB: Serial '{}' has a camera block with no usable ops; ignoring it.", serial);
@@ -858,6 +1020,8 @@ namespace
 			}
 			if (node.has_child("camera") && node["camera"].is_map())
 				p.camera = parseCamera(p.serial, node["camera"]);
+			if (p.camera.has_value() && p.camera->direct_look.has_value() && node.has_child("fov"))
+				p.camera->lens_lever = parseLensLever(p.serial, node["fov"]);
 			std::string key = StringUtil::toLower(serial);
 			if (s_profiles.count(key))
 				Console.WriteLnFmt("(VR) ProfileDB: {} profile {} overrides the earlier one ({})", tier, p.serial, path);

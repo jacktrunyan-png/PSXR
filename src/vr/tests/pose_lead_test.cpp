@@ -89,11 +89,34 @@ void CentreEye() {
     CHECK(lead.TakeLine(P).empty());
 }
 
+// A game that only turns left and right: its picture is upright and level, whatever the head was.
+void LevelPicture() {
+    g_name = "level";
+    PoseLead lead;
+    CoreFrame::EyeView e[2];
+    Eyes(5, e);
+    e[0].orientation[0] = e[1].orientation[0] = 0.2f; // looking down
+    lead.NoteHanded(100, 100, e);
+    CoreFrame::EyeView c[2] = {e[0], e[0]};
+    for (int k = 0; k < 2; k++) {
+        c[k].position[0] = 0.0f;
+        c[k].orientation[0] = 0.0f;
+        c[k].orientation[1] = 0.3f;
+    }
+    int age = 99;
+    CHECK(lead.NoteShown(c, 100 + 4 * P, P, &age));
+    CHECK(age == 4);
+    Eyes(6, e);
+    e[0].position[0] = e[1].position[0] = 0.0f;
+    CHECK(!lead.NoteShown(e, 100 + 5 * P, P)); // level too, from a place never handed out
+}
+
 } // namespace
 
 int main() {
     LeadFollowsLatency();
     CentreEye();
+    LevelPicture();
     if (g_failed) {
         std::printf("pose_lead_test: %d failed\n", g_failed);
         return 1;

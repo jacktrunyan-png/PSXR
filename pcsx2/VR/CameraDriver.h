@@ -4,13 +4,18 @@
 // PSXR: ported from PenguinScreen2 (PenguinVRLab/PenguinScreen2, pcsx2/VR/CameraDriver.h): the per-vsync
 // camera driver that writes the head pose into a game's EE memory from its profile. PSXR's interface: the
 // libretro core sets the switch and the head pose (SetEnabled, SetHead) and asks what it found (Status);
-// PenguinScreen2's padLook, directLook, world projection, display fit and split screen are not part of it.
+// PenguinScreen2's padLook, world projection, display fit and split screen are not part of it.
 
 #pragma once
 
 #include "common/Pcsx2Types.h"
 
 #include <string>
+
+namespace VR::ProfileDB
+{
+	struct CameraDirectLook;
+}
 
 namespace VR::CameraDriver
 {
@@ -25,6 +30,8 @@ namespace VR::CameraDriver
 		/// PSXR: how much wider and taller than the game's own its picture is drawn and shown, for a profile whose
 		/// camera.lens has `scaleAddress` (Azahar VR's Screen Size, Horizontal and Vertical Scale).
 		float lens_scale[2] = {1.0f, 1.0f};
+		/// PSXR: the widest half of the headset's view, as a tangent (0: not known), for a profile whose lens PSXR holds.
+		float view_tan = 0.0f;
 		bool valid = false;
 		u32 serial = 0; ///< PSXR: the frontend's pose this came from (the core's own count; 0: none)
 	};
@@ -37,6 +44,10 @@ namespace VR::CameraDriver
 		float fov_tan_v = 0;  ///< tan of half the vertical field of view (0: the profile has no lens)
 		float fov_tan_h = 0;  ///< the same, horizontal
 		float units_per_metre = 0; ///< the game's world scale (0: not measured)
+		/// directLook: the game's camera took nothing of the head but this turn about the vertical (radians, left is
+		/// more, after the profile's limit). The picture is upright and level, whatever the head was.
+		bool yaw_only = false;
+		float yaw_rad = 0;
 	};
 
 	/// PSXR: what the driver knows about the running game, for the core's read-back and log.
@@ -51,6 +62,10 @@ namespace VR::CameraDriver
 		bool has_scale = false;   ///< the profile has a lens and the world's scale: each eye its own picture
 		bool has_window = false;  ///< the profile's caves can draw a wider and taller picture (camera.lens scaleAddress)
 		unsigned writes = 0;      ///< camera ops written at the last armed vsync
+		/// The head goes in through a directLook hook. Then there is a take for every armed vsync (serial 0: the camera
+		/// took no head), and a frame shows the take `look_frame_age` before its vsync's.
+		bool look = false;
+		u32 look_frame_age = 0;
 	};
 
 	/// Any thread. Off: every op the driver wrote is handed back to the game at the next vsync.
@@ -75,6 +90,21 @@ namespace VR::CameraDriver
 
 	/// A save state was loaded: everything the driver remembered about guest memory is stale.
 	void OnStateLoaded();
+
+	/// PSXR, the EE thread, around a save state: the state holds the game's own lens, not the one held for the headset.
+	void BeforeStateSave();
+	void AfterStateSave();
+
+	/// PSXR, any thread: the game is being unloaded. What directLook remembers about its memory goes at the next vsync.
+	void OnGameUnloaded();
+
+	/// PSXR: the head's turn a directLook hook applies: limited, and 0 for an axis the lever doesn't carry.
+	struct LookAngles
+	{
+		float yaw_rad = 0.0f;
+		float pitch_rad = 0.0f;
+	};
+	LookAngles PlanLook(const ProfileDB::CameraDirectLook& dl, float head_yaw_rad, float head_pitch_rad);
 
 	void HeadEulerYXZ(const float q[4], float out[3]);
 }

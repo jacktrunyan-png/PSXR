@@ -4,13 +4,15 @@
 // PSXR: ported from PenguinScreen2 (PenguinVRLab/PenguinScreen2, pcsx2/VR/CameraDriver.cpp). Kept as he wrote
 // it: the scalar write ops (absolute, delta, anchored, wrap, clamps), the matrix ops, the camera base (pointer
 // chain or pattern scan, validate word), guards and when-guards, silence words and code hooks through the
-// GuestPatch ledger, the restore of every anchored value when the driver disarms. Left out: padLook, directLook
-// (ExecHook), world projection, display fit, split screen, and the recenter reference (PSXR's frontend recentres
+// GuestPatch ledger, the restore of every anchored value when the driver disarms, and directLook's aim lever (the
+// arming is PSXR's own, smaller, as the hook is: ExecHook.h). Left out: padLook, world projection, display fit, split screen, and the recenter reference (PSXR's frontend recentres
 // its own reference space, so the pose arrives already relative to it). PSXR additions are marked "PSXR:".
 
 #include "VR/CameraDriver.h"
+#include "VR/ExecHook.h"
 #include "VR/GuestPatch.h"
 #include "VR/GuestRam.h"
+#include "VR/LensLever.h"
 #include "VR/VRProfileDB.h"
 
 #include "Memory.h"
@@ -562,6 +564,15 @@ namespace VR::CameraDriver
 			if (!cam.lens.has_value())
 				return false;
 			const ProfileDB::CameraLens& lens = cam.lens.value();
+			if (lens.invtan_address)
+			{
+				const float w = ReadGuestFloat(lens.invtan_address);
+				if (!(w > 0.05f && w < 20.0f)) // PenguinScreen2's limits for the word
+					return false;
+				*tan_h = lens.tan_x / w;
+				*tan_v = lens.tan_y / w;
+				return true;
+			}
 			const float fov = lens.fov_address ? ReadGuestFloat(lens.fov_address) : lens.fov_deg;
 			const float aspect = lens.aspect_address ? ReadGuestFloat(lens.aspect_address) : lens.aspect;
 			if (!(fov > 1.0f && fov < 179.0f && aspect > 0.1f && aspect < 10.0f))
@@ -840,6 +851,16 @@ namespace VR::CameraDriver
 			return std::bit_cast<float>(static_cast<u32>(memRead32(address)));
 		}
 
+		void StoreTake(Take t)
+		{
+			std::lock_guard lock(s_takes_mutex);
+			if (++s_take_count == 0)
+				++s_take_count;
+			t.id = s_take_count;
+			s_takes[t.id % kTakes] = t;
+			s_frame_tag.store(t.id, std::memory_order_release);
+		}
+
 		// `drawn`: the lens scale written with that head.
 		void NoteTake(u32 serial, const ProfileDB::CameraProfile& cam, const float drawn[2])
 		{
@@ -851,16 +872,16 @@ namespace VR::CameraDriver
 				t.fov_tan_v *= drawn[1];
 				t.units_per_metre = cam.lens->units_per_metre;
 			}
-			std::lock_guard lock(s_takes_mutex);
-			if (++s_take_count == 0)
-				++s_take_count;
-			t.id = s_take_count;
-			s_takes[t.id % kTakes] = t;
-			s_frame_tag.store(t.id, std::memory_order_release);
+			StoreTake(t);
 		}
 		std::mutex s_status_mutex;
 		Status s_status;
 		std::atomic<bool> s_state_loaded{false};
+
+		bool CanDrive(const ProfileDB::CameraProfile& cam)
+		{
+			return cam.Drivable() && (!cam.direct_look.has_value() || ExecHook::Supported());
+		}
 
 		void PublishStatus(const std::string& serial, const ProfileDB::Profile* profile, bool armed, unsigned writes,
 			bool tracking = false)
@@ -869,7 +890,9 @@ namespace VR::CameraDriver
 			s_status.tracking = armed && tracking;
 			s_status.serial = serial;
 			s_status.has_profile = profile && profile->camera.has_value();
-			s_status.drivable = s_status.has_profile && profile->camera->Drivable();
+			s_status.look = s_status.has_profile && profile->camera->direct_look.has_value();
+			s_status.look_frame_age = s_status.look ? profile->camera->direct_look->frame_age : 0;
+			s_status.drivable = s_status.has_profile && CanDrive(profile->camera.value());
 			s_status.has_scale = s_status.drivable && profile->camera->lens.has_value() &&
 			                     profile->camera->lens->units_per_metre > 0.0f;
 			s_status.has_window = s_status.drivable && profile->camera->lens.has_value() && profile->camera->lens->scale_address != 0;
@@ -901,6 +924,162 @@ namespace VR::CameraDriver
 			s_anchor.assign(cam.writes.size(), AnchorState{});
 			s_mat_prev.assign(cam.matrix_writes.size(), MatrixHeadBaseline{});
 			s_mat_anchor.assign(cam.matrix_writes.size(), MatAnchor{});
+		}
+
+		// ---- PSXR: directLook: the hook, a take for each vsync, and the lens held with it. The EE thread. ----
+		LensHold s_lens_hold;
+		std::atomic<bool> s_look_forget{false};
+		u64 s_look_retry_vsync = 0;
+		const char* s_look_refused = nullptr; // the last reason said
+		u64 s_look_turns = 0;                 // the hook's count at the last vsync
+		u64 s_look_turned_vsync = 0;          // when it last moved
+		bool s_look_live = false;
+		bool s_look_no_lens_said = false;
+		// What the log says when the first-person camera goes: not a line a frame.
+		u64 s_look_from_vsync = 0, s_look_from_turns = 0;
+		float s_look_yaw_min = 0.0f, s_look_yaw_max = 0.0f;
+		constexpr u64 kLookQuietVsyncs = 2; // PenguinScreen2's projection maxAge for a hook
+		constexpr float kLensMargin = 1.05f; // a little past the view's edge, for the turn since the picture was drawn
+
+		void LookLeft()
+		{
+			if (!s_look_live)
+				return;
+			s_look_live = false;
+			Console.WriteLnFmt("(VR) directLook: the look camera is gone after {} vsyncs, {} turns, yaw {:.0f} to {:.0f} degrees.",
+				s_vsync_counter - s_look_from_vsync, s_look_turns - s_look_from_turns, s_look_yaw_min * 57.29578f,
+				s_look_yaw_max * 57.29578f);
+		}
+
+		void ReleaseLens(bool restore)
+		{
+			if (!s_lens_hold.Held())
+				return;
+			EEMemoryInterface ee;
+			const bool back = restore && s_lens_hold.Release(ee);
+			s_lens_hold.Forget();
+			Console.WriteLn(back ? "(VR) directLook: the game has its own lens back." :
+			                       "(VR) directLook: the lens is the game's own again.");
+		}
+
+		// `restore`: guest memory is still the game's, so the lens can go back.
+		void ReleaseLook(const char* reason, bool restore)
+		{
+			LookLeft();
+			ReleaseLens(restore);
+			s_lens_hold.Forget();
+			s_look_retry_vsync = 0;
+			s_look_refused = nullptr;
+			s_look_turns = 0;
+			s_look_turned_vsync = 0;
+			s_look_no_lens_said = false;
+			if (!ExecHook::Armed())
+				return;
+			const u64 hits = ExecHook::Hits(), turns = ExecHook::LastVisit().count;
+			ExecHook::Disarm();
+			// No frame after this shows a take from before it.
+			for (u32 i = 0; i <= ProfileDB::CameraDirectLook::kMaxFrameAge; i++)
+				StoreTake({});
+			Console.WriteLnFmt(Color_StrongOrange, "(VR) directLook: hook DISARMED ({}); reached {} times, turned the camera {} times.",
+				reason, hits, turns);
+		}
+
+		bool ArmLook(const ProfileDB::CameraDirectLook& dl)
+		{
+			ExecHook::Spec spec;
+			spec.pc = dl.hook_address;
+			spec.expect_op = dl.expect;
+			spec.eye_reg = dl.eye_reg;
+			spec.target_reg = dl.reg;
+			spec.yaw_sign = dl.carry_yaw ? dl.yaw_sign : 0.0f;
+			spec.pitch_sign = dl.carry_pitch ? dl.pitch_sign : 0.0f;
+			for (size_t i = 0; i < dl.when.size() && i < static_cast<size_t>(ExecHook::kGates); i++)
+				spec.gates[i] = {dl.when[i].ee_address, dl.when[i].equals, dl.when[i].width, dl.when[i].not_equals};
+			if (ExecHook::Armed() && ExecHook::ArmedSpec() == spec)
+				return true;
+			if (s_vsync_counter < s_look_retry_vsync)
+				return false;
+			const char* why = "";
+			if (ExecHook::Arm(spec, &why))
+			{
+				s_look_refused = nullptr;
+				s_look_turns = 0;
+				s_look_turned_vsync = 0;
+				Console.WriteLnFmt(Color_StrongGreen, "(VR) directLook: hook ARMED at {:#010x} (yaw up to {:.0f} degrees{}).",
+					spec.pc, dl.max_yaw_deg, dl.carry_pitch ? ", and pitch" : "");
+				return true;
+			}
+			s_look_retry_vsync = s_vsync_counter + 60;
+			if (s_look_refused != why)
+				Console.WarningFmt("(VR) directLook: hook not armed at {:#010x}: {}. Trying again each second.", spec.pc, why);
+			s_look_refused = why;
+			return false;
+		}
+
+		// True: the game's camera follows the head now.
+		bool ApplyLook(const ProfileDB::CameraProfile& cam, const EulerAngles& e, const HeadSnapshot& pose)
+		{
+			const ProfileDB::CameraDirectLook& dl = cam.direct_look.value();
+			if (ExecHook::Armed() && memRead32(dl.hook_address) != dl.expect)
+				ReleaseLook("the game's code there changed", true);
+			if (!ArmLook(dl))
+				return false;
+
+			// The turns since the last vsync, and the lens they were drawn with: this vsync's take.
+			const ExecHook::Visit& visit = ExecHook::LastVisit();
+			if (visit.count != s_look_turns)
+			{
+				s_look_turns = visit.count;
+				s_look_turned_vsync = s_vsync_counter;
+			}
+			bool live = s_look_turned_vsync && s_vsync_counter - s_look_turned_vsync <= kLookQuietVsyncs;
+			Take take;
+			if (live)
+			{
+				live = GameLens(cam, &take.fov_tan_h, &take.fov_tan_v);
+				if (!live && !s_look_no_lens_said)
+				{
+					Console.WarningFmt("(VR) directLook: the lens word at {:#010x} reads {}: the picture stays on the screen.",
+						cam.lens->invtan_address, ReadGuestFloat(cam.lens->invtan_address));
+					s_look_no_lens_said = true;
+				}
+			}
+			if (live)
+			{
+				take.serial = visit.head.serial;
+				take.units_per_metre = cam.lens->units_per_metre;
+				take.yaw_only = true;
+				take.yaw_rad = visit.head.yaw_rad;
+				if (!s_look_live)
+				{
+					s_look_live = true;
+					s_look_from_vsync = s_vsync_counter;
+					s_look_from_turns = visit.count;
+					s_look_yaw_min = s_look_yaw_max = take.yaw_rad;
+					Console.WriteLnFmt("(VR) directLook: the look camera is here; lens tan {:.3f} x {:.3f}.", take.fov_tan_h, take.fov_tan_v);
+				}
+				s_look_yaw_min = std::min(s_look_yaw_min, take.yaw_rad);
+				s_look_yaw_max = std::max(s_look_yaw_max, take.yaw_rad);
+			}
+			else
+				LookLeft();
+			StoreTake(live ? take : Take{});
+
+			const LookAngles look = PlanLook(dl, e.yaw, e.pitch);
+			ExecHook::SetHead({look.yaw_rad, look.pitch_rad, pose.serial, true});
+
+			if (cam.lens_lever.has_value())
+			{
+				EEMemoryInterface ee;
+				const bool was = s_lens_hold.Held();
+				const bool held = s_lens_hold.Step(cam.lens_lever.value(), pose.view_tan * kLensMargin, ee);
+				if (held && !was)
+					Console.WriteLnFmt("(VR) directLook: the game's lens {:.2f} is held at {:.2f} for the headset's view.",
+						s_lens_hold.Game(), s_lens_hold.Written());
+				else if (was && !held)
+					Console.WriteLn("(VR) directLook: the game has its own lens back.");
+			}
+			return live;
 		}
 	}
 
@@ -936,7 +1115,11 @@ namespace VR::CameraDriver
 			s_basis_written.clear(); // PSXR: guest memory is the state's now
 			s_lens_scale_written = 0;
 			s_pullback_written.clear();
+			s_lens_hold.Forget(); // PSXR: BeforeStateSave put the game's own lens in the state
+			s_look_turned_vsync = 0;
 		}
+		if (s_look_forget.exchange(false, std::memory_order_acq_rel))
+			ReleaseLook("another game", false);
 
 		const bool switched_on = s_enabled.load(std::memory_order_acquire);
 
@@ -948,6 +1131,7 @@ namespace VR::CameraDriver
 			s_patches.Forget();
 			s_base.valid = false;
 			ResetDeltaState();
+			ReleaseLook("no game running", false);
 			PublishStatus({}, nullptr, false, 0);
 			return;
 		}
@@ -966,6 +1150,7 @@ namespace VR::CameraDriver
 				s_patches.Disarm(patch_mem, s_vsync_counter, nullptr);
 				RestoreAll();
 			}
+			ReleaseLook("this game has no profile", vm_state == VMState::Running);
 			s_base.valid = false;
 			ResetDeltaState(vm_state != VMState::Running);
 			PublishStatus(serial, profile, false, 0);
@@ -980,7 +1165,7 @@ namespace VR::CameraDriver
 			pose = s_head;
 		}
 
-		const bool armed = switched_on && (vm_state == VMState::Running) && pose.valid && cam.Drivable() &&
+		const bool armed = switched_on && (vm_state == VMState::Running) && pose.valid && CanDrive(cam) &&
 						   GuardListPass(cam.guards);
 
 		if (armed != s_armed_logged)
@@ -996,7 +1181,7 @@ namespace VR::CameraDriver
 					!switched_on                   ? "Immersive off" :
 					(vm_state != VMState::Running) ? "VM not Running (paused)" :
 					!pose.valid                    ? "no valid head pose" :
-					!cam.Drivable()                ? "nothing in this profile's camera block that PSXR drives" :
+					!CanDrive(cam)                 ? "nothing in this profile's camera block that PSXR drives" :
 													 "profile guard failed";
 				Console.WriteLn(Color_StrongOrange, "(VR) CameraDriver: DISARMED (%s, CRC %08X) — %s.", serial.c_str(), crc, reason);
 			}
@@ -1017,6 +1202,7 @@ namespace VR::CameraDriver
 			}
 			if (vm_state == VMState::Running)
 				RestoreAll();
+			ReleaseLook(!switched_on ? "Immersive off" : !pose.valid ? "no head pose" : "the camera driver is off", true);
 			ResetDeltaState(vm_state != VMState::Running);
 			PublishStatus(serial, profile, false, 0);
 			return;
@@ -1125,8 +1311,12 @@ namespace VR::CameraDriver
 			}
 			tracking = s_counter_moved_vsync && s_vsync_counter - s_counter_moved_vsync <= kCounterQuietVsyncs;
 		}
-		if (took && prev_written)
+		if (cam.direct_look.has_value())
+			tracking = ApplyLook(cam, euler, pose);
+		else if (took && prev_written)
 			NoteTake(prev_written, cam, prev_lens_scale);
+		if (!cam.direct_look.has_value())
+			ReleaseLook("another game", false);
 		PublishStatus(serial, profile, true, written, tracking);
 	}
 
@@ -1168,6 +1358,32 @@ namespace VR::CameraDriver
 	void OnStateLoaded()
 	{
 		s_state_loaded.store(true, std::memory_order_release);
+	}
+
+	void OnGameUnloaded()
+	{
+		s_look_forget.store(true, std::memory_order_release);
+	}
+
+	void BeforeStateSave()
+	{
+		EEMemoryInterface ee;
+		s_lens_hold.BeforeSave(ee);
+	}
+
+	void AfterStateSave()
+	{
+		EEMemoryInterface ee;
+		s_lens_hold.AfterSave(ee);
+	}
+
+	LookAngles PlanLook(const ProfileDB::CameraDirectLook& dl, float head_yaw_rad, float head_pitch_rad)
+	{
+		const auto limit = [](bool carried, float rad, float deg) {
+			const float most = deg * (PI_F / 180.0f);
+			return carried && std::isfinite(rad) ? std::clamp(rad, -most, most) : 0.0f;
+		};
+		return {limit(dl.carry_yaw, head_yaw_rad, dl.max_yaw_deg), limit(dl.carry_pitch, head_pitch_rad, dl.max_pitch_deg)};
 	}
 
 	void HeadEulerYXZ(const float q[4], float out[3])

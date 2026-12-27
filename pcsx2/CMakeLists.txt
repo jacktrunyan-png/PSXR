@@ -1944,10 +1944,14 @@ target_sources(PCSX2 PRIVATE ${pcsx2USBSources} ${pcsx2USBHeaders})
 target_sources(PCSX2 PRIVATE
 	VR/CameraDriver.cpp
 	VR/CameraDriver.h
+	VR/ExecHook.cpp
+	VR/ExecHook.h
 	VR/GuestPatch.cpp
 	VR/GuestPatch.h
 	VR/GuestRam.cpp
 	VR/GuestRam.h
+	VR/LensLever.cpp
+	VR/LensLever.h
 	VR/PsxrFrameCalls.cpp
 	VR/PsxrFrameCalls.h
 	VR/PsxrHooks.cpp
