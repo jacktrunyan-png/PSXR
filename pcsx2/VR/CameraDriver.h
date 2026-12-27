@@ -51,9 +51,6 @@ namespace VR::CameraDriver
 		bool turned = false;
 		float yaw_rad = 0;
 		float pitch_rad = 0; ///< up positive; 0 where the profile carries yaw alone
-		/// follow: the game's camera didn't turn at this vsync, which has the take before it again. The picture this one
-		/// would have been for is the next one's (TakeBefore).
-		bool missed = false;
 	};
 
 	/// PSXR: what the driver knows about the running game, for the core's read-back and log.

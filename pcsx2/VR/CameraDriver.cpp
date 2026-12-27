@@ -1045,9 +1045,7 @@ namespace VR::CameraDriver
 				else
 					Console.WriteLn("(VR) follow: the camera is the game's again.");
 			}
-			Take now = live ? s_follow_take : Take{};
-			now.missed = live && !turned;
-			StoreTake(now);
+			StoreTake(live ? s_follow_take : Take{});
 			HoldLens(cam, pose);
 			return live;
 		}
@@ -1477,10 +1475,6 @@ namespace VR::CameraDriver
 		if (t.id != id)
 			return false;
 		*out = t;
-		// The game came late for that one, and what it draws next goes straight to the display (measured in NASCAR
-		// Thunder 2004's cockpit, picture by picture).
-		if (const Take& next = s_takes[(id + 1) % kTakes]; back != 0 && t.missed && next.id == id + 1 && next.serial)
-			*out = next;
 		return true;
 	}
 
