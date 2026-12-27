@@ -173,6 +173,7 @@ TEST_F(DirectLookProfile, Nfl2k5AsShipped)
 	EXPECT_EQ(dl.max_yaw_deg, 180.0f);
 	EXPECT_EQ(dl.max_pitch_deg, 85.0f);
 	EXPECT_EQ(dl.frame_age, 4u);
+	EXPECT_EQ(dl.hud_stay, 0x0846001Eu); // 30, 0, 70, 8
 	ASSERT_EQ(dl.when.size(), 1u);
 	EXPECT_EQ(dl.when[0].ee_address, 0x00B2EE30u);
 	EXPECT_EQ(dl.when[0].equals, 4u);

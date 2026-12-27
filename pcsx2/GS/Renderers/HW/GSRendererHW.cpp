@@ -13826,8 +13826,13 @@ __ri void GSRendererHW::DrawPrims(GSTextureCache::Target* rt, GSTextureCache::Ta
 	const bool hud_model = psxr_head && m_vt.m_primclass == GS_TRIANGLE_CLASS && !m_vt.m_eq.z && PRIM->TME && !PRIM->FST &&
 	                       !m_cached_ctx.DepthRead() && !m_channel_shuffle && !m_texture_shuffle && !(tex && tex->m_from_target) &&
 	                       !m_world_view.rempty() && m_cached_ctx.FRAME.Block() == m_world_fbp && !CoversView(m_world_view);
+	// In one picture for both eyes: a gauge built of flat layers close in front of the camera, with a depth test
+	// (NFL 2K5's kick meter: q alike all over it, z 0xE65E50 and up). Its helmet is drawn so too, but across the view.
+	const bool hud_near = psxr_head && !psxr_eyes && m_vt.m_primclass == GS_TRIANGLE_CLASS && PRIM->TME && !PRIM->FST &&
+	                      m_vt.m_eq.q && m_vt.m_min.p.z >= static_cast<float>(0x800000) && !m_channel_shuffle && !m_texture_shuffle &&
+	                      !(tex && tex->m_from_target) && m_r.width() * 10 < world_view.width() * 9;
 	const bool hud_moves = psxr_head && (m_hud_scale.x != 1.0f || m_hud_scale.y != 1.0f) && !world_view.rempty() &&
-	                       (m_vt.m_eq.z || hud_model) && !CoversView(world_view);
+	                       (m_vt.m_eq.z || hud_model || hud_near) && !CoversView(world_view);
 	if (m_hud_log == 1) [[unlikely]]
 		Console.WriteLnFmt("(VR) HUD draw {}: prim {} x{} box {},{},{},{} scissor {},{},{},{} fbp {:X} tbp {:X}{} fst {} abe {} tme {} eq z{} q{} z {:.0f}..{:.0f} ztst {} covers {} moves {}",
 			s_n, static_cast<int>(m_vt.m_primclass), m_index->tail, m_r.x, m_r.y, m_r.z, m_r.w, m_context->scissor.in.x, m_context->scissor.in.y,
@@ -13935,9 +13940,18 @@ __ri void GSRendererHW::DrawPrims(GSTextureCache::Target* rt, GSTextureCache::Ta
 		const GSVector4i& hud_screen = m_context->scissor.in;
 		const GIFRegALPHA& hud_blend = m_context->ALPHA;
 		const bool hud_light = PRIM->ABE && hud_blend.A == 0 && hud_blend.B == 2 && hud_blend.D == 1;
-		const bool hud_flat = hud_moves && !psxr_eyes && !hud_model && m_cached_ctx.FRAME.Block() == m_world_fbp && !hud_light &&
-		                      m_vt.m_eq.z && (PRIM->FST || m_vt.m_eq.q || !PRIM->TME) && !m_cached_ctx.DepthRead() &&
-		                      (PRIM->TME || PRIM->ABE) &&
+		// What the profile says stays (hudStay): the player's name inside the helmet.
+		const u32 stay = GSPsxrEyes::s_hud_stay.load(std::memory_order_relaxed);
+		const auto stays = [&](const GSVector4i& r) {
+			const auto within = [](int lo, int hi, int from, int size, u32 a, u32 b) {
+				return (lo - from) * 100 >= static_cast<int>(a) * size && (hi - from) * 100 <= static_cast<int>(b) * size;
+			};
+			return stay != 0 && within(r.x, r.z, world_view.x, world_view.width(), stay & 0xff, (stay >> 16) & 0xff) &&
+			       within(r.y, r.w, world_view.y, world_view.height(), (stay >> 8) & 0xff, stay >> 24);
+		};
+		const bool hud_flat = hud_moves && !psxr_eyes && !hud_model && m_cached_ctx.FRAME.Block() == m_world_fbp && !stays(m_r) &&
+		                      (hud_near || (m_vt.m_eq.z && (PRIM->FST || m_vt.m_eq.q || !PRIM->TME) && !m_cached_ctx.DepthRead())) &&
+		                      (PRIM->TME || PRIM->ABE) && (!hud_light || m_cached_ctx.DepthRead()) &&
 		                      !(m_r.width() * 10 >= hud_screen.width() * 9 && m_r.height() * 2 >= hud_screen.height());
 		if (hud_moves && !psxr_eyes && m_hud_log == 1) [[unlikely]]
 			Console.WriteLnFmt("(VR)   {} hud {} model {} blend {}{}{}{}, one picture", s_n, hud_flat, hud_model,

@@ -48,6 +48,9 @@ namespace GSPsxrEyes
 	/// own, 0 .. 150. Written by PSXRImmersive, read by the GS thread, in Immersive's pictures only.
 	inline std::atomic<int> s_hud_spacing_x{100};
 	inline std::atomic<int> s_hud_spacing_y{100};
+	/// A box of the view, percent (left, top, right, bottom from the low byte up), that HUD Spacing leaves alone; 0: none.
+	/// The camera driver's, from the profile's `hudStay`.
+	inline std::atomic<u32> s_hud_stay{0};
 
 	inline bool Active()
 	{

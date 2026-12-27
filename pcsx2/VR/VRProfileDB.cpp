@@ -684,6 +684,19 @@ namespace
 				return fmt::format("frameAge is not 0 to {}", VR::ProfileDB::CameraDirectLook::kMaxFrameAge);
 			dl.frame_age = age.value();
 		}
+		if (dnode.has_child("hudStay"))
+		{
+			const ryml::ConstNodeRef box = dnode["hudStay"];
+			if (!box.is_seq() || box.num_children() != 4)
+				return "hudStay is not [left, top, right, bottom]";
+			for (int i = 0; i < 4; i++)
+			{
+				const std::optional<u32> at = StringUtil::FromChars<u32>(nodeVal(box[i]));
+				if (!at.has_value() || at.value() > 100)
+					return "hudStay is not in percent, 0 to 100";
+				dl.hud_stay |= at.value() << (8 * i);
+			}
+		}
 		if (std::string why = readGateList(serial, dnode, "when", "camera.directLook when-guard", dl.when); !why.empty())
 			return why;
 		if (dl.when.size() > static_cast<size_t>(VR::ExecHook::kGates))

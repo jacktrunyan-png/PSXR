@@ -28,6 +28,8 @@ SLUS-20919:
         - { address: 0x00B2EE30, equals: 4, width: 4 }
       # PSXR: vsyncs from a turn to the frame that shows it (PenguinScreen2's projection.timing.frameAge).
       frameAge: 4
+      # PSXR: percent of the view (left, top, right, bottom): the name inside the helmet stays put under HUD Spacing.
+      hudStay: [30, 0, 70, 8]
     # PSXR: the lens a frame was drawn with (PenguinScreen2's projection.frustum).
     lens: { model: invtan, readback: 0x00B2ECB0, tanX: 1.000, tanY: 0.7624 }
   fov:

@@ -175,6 +175,9 @@ namespace VR::ProfileDB
 		/// PSXR: `frameAge`: vsyncs from the one after a turn to the one that shows the picture drawn with it.
 		u32 frame_age = 2;
 		static constexpr u32 kMaxFrameAge = 12;
+		/// PSXR: `hudStay: [left, top, right, bottom]`, percent of the view: what HUD Spacing leaves where the game
+		/// draws it. A byte each, left lowest; 0: nothing.
+		u32 hud_stay = 0;
 	};
 
 	// PSXR: the one lever and scene of a `fov` block that PSXR drives (LensLever.h).
