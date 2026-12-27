@@ -344,6 +344,8 @@ namespace VR::GameDriver::Games
 		Input s_dev_input;
 		V3 s_dev_fly;
 		float s_dev_fly_speed = 0;
+		float s_dev_give[3] = {}; // a weapon: its type, its model, how many shots
+		float s_dev_bike = 0; // make a motorbike of this model and stand beside it
 		float s_dev_meet = 0; // put Tommy so far from the nearest person, facing them
 		float s_dev_place[3][5] = {}; // head, left, right: x, y, z metres; yaw, pitch degrees
 
@@ -425,6 +427,10 @@ namespace VR::GameDriver::Games
 				}
 				else if (k == "meet")
 					s_dev_meet = d.v[0];
+				else if (k == "give")
+					std::memcpy(s_dev_give, d.v, sizeof(s_dev_give));
+				else if (k == "bike")
+					s_dev_bike = d.v[0];
 				else if (k == "btn")
 					s_dev_input.buttons = static_cast<uint32_t>(d.v[0]);
 				else if (k == "head" || k == "lp" || k == "rp")
@@ -1075,7 +1081,44 @@ namespace VR::GameDriver::Games
 					}
 					s_dev_meet = 0;
 				}
-				if (HandSeen(1) || g.put_away || g.want_slot >= 0)
+				if (s_dev_give[0] > 0)
+				{
+					const uint32_t type = static_cast<uint32_t>(s_dev_give[0]), model = static_cast<uint32_t>(s_dev_give[1]);
+					if (Call* c = Queue(0x002ED800, kCallOther))
+						c->a[0] = model, c->a[1] = 1;
+					Queue(0x002E91B0, kCallOther);
+					if (Call* c = Queue(0x001B4B00, kCallOther))
+						c->a[0] = ped, c->a[1] = type, c->a[2] = static_cast<uint32_t>(s_dev_give[2]);
+					s_dev_give[0] = 0;
+				}
+				else if (s_dev_bike > 0)
+				{
+					if (Call* c = Queue(0x0027EF00, kCallOther))
+						c->a[0] = static_cast<uint32_t>(s_dev_bike);
+					s_dev_bike = -1;
+				}
+				else if (s_dev_bike < 0)
+				{
+					const uint32_t pool = Get<uint32_t>(gp - 0x1248), first = Get<uint32_t>(pool), flags = Get<uint32_t>(pool + 4);
+					const V3 me = Get<V3>(ped + 0x30);
+					float nearest = 60;
+					for (uint32_t i = 0; i < std::min(Get<uint32_t>(pool + 8), 200u); i++)
+					{
+						const uint32_t car = first + 0x650 * i;
+						if (!(Get<uint8_t>(flags + i) & 0x80) && Get<uint32_t>(car + 0x2D4) == 5)
+						{
+							const V3 at = Get<V3>(car + 0x30), left = Get<V3>(car);
+							if (Length(at - me) > nearest)
+								continue;
+							nearest = Length(at - me);
+							Put(ped + 0x30, at - left * 1.0f + V3{0, 0, 0.5f});
+							g.heading = HeadingOf(left);
+							Log("the bike is %x at %.0f %.0f %.0f", car, at.x, at.y, at.z);
+						}
+					}
+					s_dev_bike = 0;
+				}
+				else if (HandSeen(1) || g.put_away || g.want_slot >= 0)
 					Plan(ped, gp);
 				if (!g.call_count)
 					return;
@@ -1584,7 +1627,7 @@ namespace VR::GameDriver::Games
 
 		void ReadSettings()
 		{
-			s_set.smooth_turn = Setting("smooth_turn", 1) != 0;
+			s_set.smooth_turn = Setting("smooth_turn", 1) != 0 && Setting("snap_turn", 0) == 0;
 			s_set.turn_speed = std::clamp(Setting("turn_speed", 130), 30.0f, 360.0f);
 			s_set.snap = std::clamp(Setting("snap_degrees", 30), 10.0f, 90.0f);
 			s_set.eye_height = std::clamp(Setting("eye_height", 0.68f), 0.2f, 1.2f);
@@ -1592,7 +1635,7 @@ namespace VR::GameDriver::Games
 			s_set.trails = Setting("trails", 0) != 0;
 			s_set.body = Setting("body", 1) != 0;
 			s_set.arms = Setting("arms", 1) != 0;
-			s_set.aim_help = std::clamp(Setting("aim_help", 14), 0.0f, 45.0f);
+			s_set.aim_help = std::clamp(Setting("aim_help", Setting("easy_aim", 0) != 0 ? 25 : 14), 0.0f, 45.0f);
 			const auto on = [](const char* key, bool fallback) { return Setting(key, fallback ? 1.0f : 0.0f) != 0; };
 			s_set.scope = on("scope", true);
 			s_set.two_hands = on("two_hands", true);
@@ -1636,6 +1679,8 @@ namespace VR::GameDriver::Games
 				for (const auto& w : kWords)
 					ok = ok && host->code(w[0], w[1], w[2]);
 			}
+			if (std::any_of(s_dev.begin(), s_dev.end(), [](const DevLine& d) { return d.key == "bike"; }))
+				ok = ok && host->code(0x0027F010, 0x0C05D0B0, 0x0C0E8558); // the game's vehicle cheat makes a bike
 			// The last picture is laid over each one, tinted: the game's glow, and its trails. Of this picture itself, only
 			// the glow is left.
 			if (!s_set.trails)

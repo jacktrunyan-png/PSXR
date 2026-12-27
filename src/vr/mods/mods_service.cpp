@@ -28,6 +28,7 @@
 #include "vr/libretro/libretro_frontend.h"
 #include "vr/log.h"
 #include "vr/mods/archive.h"
+#include "vr/mods/builtin_mods.h"
 #include "vr/mods/chd_disc.h"
 #include "vr/mods/crash_watch.h"
 #include "vr/mods/cheat_codes.h"
@@ -688,7 +689,7 @@ private:
     static std::vector<CrashItem> ActiveMods(const GameState& s) {
         std::vector<CrashItem> items;
         for (const auto& [id, i] : s.mods) {
-            if (i.active && (i.patch.empty() || i.applied)) {
+            if (i.active && !Builtin::Is(id) && (i.patch.empty() || i.applied)) {
                 items.push_back({CrashItem::Kind::Mod, id, {}});
             }
         }
@@ -880,6 +881,8 @@ private:
         }
         state_path = StatePath(config.data_dir, g.key);
         state = LoadState(state_path);
+        AddBuiltins();
+        PublishWanted(); // the game's own switches don't wait for the catalogue
         LoadCatalogs(false);
         RefreshPacks();
         PublishWanted();
@@ -942,6 +945,11 @@ private:
         const std::string tag = ConsoleTag(cur.console);
         const std::string bare_title = Bare(cur.title);
         const std::string bare_stem = Bare(fs::path(cur.path).stem().string());
+        for (const Catalog::Mod& m : Builtin::All()) {
+            if (m.console == tag && m.ServesSerial(cur_serial)) {
+                out.push_back(&m);
+            }
+        }
         for (const Catalog::Mod& m : mods_catalog.mods) {
             if (m.console != tag) {
                 continue;
@@ -958,6 +966,17 @@ private:
             }
         }
         return out;
+    }
+
+    /// The switches of a game the core has code of its own for: there from the start, as they are at first.
+    void AddBuiltins() {
+        for (const Catalog::Mod* m : Entries()) {
+            if (Builtin::Is(m->id) && !state.mods.count(m->id)) {
+                Installed i;
+                i.active = Builtin::OnAtFirst(m->id);
+                state.mods[m->id] = i;
+            }
+        }
     }
 
     // ---- Cheats ----
@@ -1185,6 +1204,12 @@ private:
         }
         Installed& i = it->second;
         i.active = on;
+        if (Builtin::Is(id)) { // a setting, no code of somebody else's: nothing for the crash guard
+            VR_LOG_INFO("mods: %s %s", id.c_str(), on ? "on" : "off");
+            SaveState(state_path, state);
+            PublishWanted();
+            return;
+        }
         if (m->kind == Catalog::Kind::DiscPatch) {
             i.pending = on ? (i.applied ? "" : "apply") : (i.applied ? "remove" : "");
             i.failed.clear();
@@ -1203,6 +1228,10 @@ private:
     void RemoveMod(const std::string& id) {
         auto it = state.mods.find(id);
         if (it == state.mods.end()) {
+            return;
+        }
+        if (Builtin::Is(id)) { // it stays, as it was at first
+            SetModActive(id, Builtin::OnAtFirst(id));
             return;
         }
         crash.TurnedOff(cur.console, cur.key, CrashItem::Kind::Mod, id);
@@ -2896,6 +2925,11 @@ private:
                 if (!it->second.failed.empty()) {
                     row.detail = it->second.failed;
                 }
+                if (Builtin::Is(m->id)) { // no author, no Install page: the line says what it does
+                    row.detail = m->notes;
+                    mm.loaded.push_back(std::move(row));
+                    continue;
+                }
                 pending_patch |= !it->second.pending.empty();
                 mm.loaded.push_back(std::move(row));
             }
@@ -2925,7 +2959,11 @@ private:
         }
         // ListLoaded's order: on, then off
         std::stable_sort(mm.loaded.begin(), mm.loaded.end(),
-                         [](const Menu::ModRow& a, const Menu::ModRow& b) { return a.active > b.active; });
+                         [](const Menu::ModRow& a, const Menu::ModRow& b) {
+                             // the game's own switches first, where they are, on or off
+                             const bool ab = Builtin::Is(a.id), bb = Builtin::Is(b.id);
+                             return ab != bb ? ab : !ab && a.active > b.active;
+                         });
         mm.catalog = catalog_state;
         mm.busy = installing;
         mm.dialog = mods_dialog;
@@ -3213,6 +3251,15 @@ private:
             const std::string emu = EmulatorOf(cur.console);
             for (const Catalog::Mod* m : Entries()) {
                 const auto it = state.mods.find(m->id);
+                if (Builtin::Is(m->id)) { // off is a value too
+                    for (Catalog::Setting s : m->settings) {
+                        if (it == state.mods.end() || !it->second.active) {
+                            s.value = "0";
+                        }
+                        w.settings.push_back(std::move(s));
+                    }
+                    continue;
+                }
                 if (m->IsCheat() || it == state.mods.end() || !it->second.active) {
                     continue;
                 }
@@ -3448,6 +3495,7 @@ struct LibretroSeen {
     bool reload_back_on = false; ///< PS1: replacements were off for a frame; on again now
     unsigned resets = 0;
     bool no_codes = false; ///< PSXR achievements: Hardcore Mode
+    bool ps2_ini = false;  ///< PS2: armsx2_ini was set
 };
 LibretroSeen g_libretro;
 
@@ -3518,6 +3566,15 @@ void LibretroBeforeFrame(Libretro::LibretroCore& core, bool no_codes) {
         Wanted w = The().GetWanted();
         if (no_codes) {
             w.codes.clear();
+        }
+        if (w.console == "PS2" && new_wanted && (g_libretro.ps2_ini || !w.settings.empty())) {
+            std::string ini;
+            for (const Catalog::Setting& s : w.settings) {
+                ini += (ini.empty() ? "" : ";") + s.section + "/" + s.key + "=" + s.value;
+            }
+            g_libretro.ps2_ini = true;
+            const bool ok = core.SetOption("armsx2_ini", ini);
+            VR_LOG_INFO("mods: armsx2_ini %s%s", ini.c_str(), ok ? "" : ": the core has no such option");
         }
         if (w.console == "PS1" || w.console == "PSP") {
             if (new_wanted && (g_libretro.codes > 0 || !w.codes.empty())) {

@@ -81,6 +81,7 @@ add_library(psxr_vr_mods_backend STATIC
 	mods_util.cpp
 	${PSXR_MODS_HTTP}
 	archive.cpp
+	builtin_mods.cpp
 	catalog.cpp
 	cheat_db.cpp
 	chd_disc.cpp
@@ -90,6 +91,12 @@ if(WIN32) # a pack's folder link: a junction
 endif()
 target_include_directories(psxr_vr_mods_backend PRIVATE "${PSXR_ROOT}/src/vr_shared") # common/folder_link.h
 target_include_directories(psxr_vr_mods_backend PUBLIC "${PSXR_ROOT}/src")
+
+# PSXR: the switches of a game with code of its own in the core, its test
+add_executable(builtin_mods_test "${CMAKE_CURRENT_SOURCE_DIR}/../tests/builtin_mods_test.cpp")
+target_link_libraries(builtin_mods_test PRIVATE psxr_vr_mods_backend)
+target_include_directories(builtin_mods_test PRIVATE "${PSXR_ROOT}/src" "${PSXR_ROOT}")
+add_test(NAME builtin_mods COMMAND builtin_mods_test "${PSXR_ROOT}/pcsx2/VR/games")
 target_include_directories(psxr_vr_mods_backend PRIVATE "${PSXR_ROOT}/3rdparty/rapidjson/include")
 target_compile_features(psxr_vr_mods_backend PUBLIC cxx_std_20)
 target_link_libraries(psxr_vr_mods_backend PUBLIC psxr_vr_disc_patch psxr_vr_log Threads::Threads
