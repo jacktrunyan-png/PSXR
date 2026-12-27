@@ -305,6 +305,8 @@ extern "C" JNIEXPORT jint JNICALL Java_io_github_simplysanatori_psxr_PsxrActivit
     CopyBios(data_dir + "/bios", system_dir);
     setenv("PSXR_ANDROID_FILES", files_dir.c_str(), 1);
     setenv("HOME", files_dir.c_str(), 0);
+    // Camera profiles that replace the shipped ones, where a PC can put them (VRProfileDB).
+    setenv("PSXR_VR_PROFILES_DIR", (data_dir + "/vr-profiles").c_str(), 0);
 
     std::vector<std::string> args = {"psxr-vrhost", "--xr",
                                      "--config", data_dir + "/config/psxr.ini",
