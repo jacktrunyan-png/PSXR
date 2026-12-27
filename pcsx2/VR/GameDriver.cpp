@@ -249,7 +249,7 @@ namespace VR::GameDriver
 			s_asked_ago = 0;
 			s_quiet = g == s_refused;
 			s_refused = g;
-			s_host = Host{kVersion, eeMem->Main, Ps2MemSize::MainRam, HostHook, HostCode, HostLog, HostSetting, HostDrew, HostHud,
+			s_host = Host{kVersion, eeMem->Main, Ps2MemSize::ExposedRam, HostHook, HostCode, HostLog, HostSetting, HostDrew, HostHud,
 				HostBuzz};
 			s_drawn = {};
 			s_hud = Hud::Usual;

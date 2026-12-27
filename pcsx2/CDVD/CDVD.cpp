@@ -78,10 +78,30 @@ static void CDVDCancelReadAhead()
 	psxRegs.interrupt &= ~(1 << IopEvt_CdvdSectorReady);
 }
 
+// PSXR: a drive that is as good as never waited for, for a game that loads as it goes (VMManager's
+// ApplyRoomierGameSettings). Sectors come at four times the speed, and no seek or spin-up takes more than a millisecond.
+static bool s_quick_disc = false;
+
+void cdvdSetQuickDisc(bool quick)
+{
+	s_quick_disc = quick;
+}
+
+static u32 cdvdQuick(u32 eCycle)
+{
+	return eCycle > 4 ? std::min<u32>(eCycle / 4, PSXCLK / 1000) : eCycle;
+}
+
 static void CDVDSECTORREADY_INT(u32 eCycle)
 {
 	if (psxRegs.interrupt & (1 << IopEvt_CdvdSectorReady))
 		return;
+
+	if (s_quick_disc)
+	{
+		PSX_INT(IopEvt_CdvdSectorReady, cdvdQuick(eCycle));
+		return;
+	}
 
 	if (EmuConfig.Speedhacks.fastCDVD)
 	{
@@ -94,6 +114,12 @@ static void CDVDSECTORREADY_INT(u32 eCycle)
 
 static void CDVDREAD_INT(u32 eCycle)
 {
+	if (s_quick_disc)
+	{
+		PSX_INT(IopEvt_CdvdRead, cdvdQuick(eCycle));
+		return;
+	}
+
 	// Give it an arbitary FAST value. Good for ~5000kb/s in ULE when copying a file from CDVD to HDD
 	// Keep long seeks out though, as games may try to push dmas while seeking. (Tales of the Abyss)
 	if (EmuConfig.Speedhacks.fastCDVD)

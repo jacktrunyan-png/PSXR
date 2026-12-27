@@ -192,6 +192,8 @@ namespace VR::GameDriver::Games
 			kHudEnd,
 			kDrawActor, // a cutscene's figure is about to be drawn
 			kWideBars,
+			kWanted, // a house is asked for because it's in view (development)
+			kShown, // a finished picture goes on the display
 		};
 
 		// ---- what is going on ----
@@ -306,6 +308,14 @@ namespace VR::GameDriver::Games
 			uint32_t next_shot = 0; // the game's clock, ms
 			float kick = 0;         // the gun's jump, 1 fading to 0
 			uint32_t random = 1;
+			struct Picture
+			{
+				uint32_t serial;
+				float tan_h;
+				uint32_t buffer;
+			};
+			Picture waiting[3] = {}; // drawn, not yet on the display
+			uint32_t waiting_count = 0;
 		};
 		State g;
 
@@ -356,6 +366,7 @@ namespace VR::GameDriver::Games
 		Input s_dev_input;
 		V3 s_dev_fly;
 		float s_dev_fly_speed = 0;
+		float s_dev_tan = 0;
 		float s_dev_give[3] = {}; // a weapon: its type, its model, how many shots
 		float s_dev_bike = 0; // make a motorbike of this model and stand beside it
 		float s_dev_meet = 0; // put Tommy so far from the nearest person, facing them
@@ -456,6 +467,8 @@ namespace VR::GameDriver::Games
 					std::memcpy(s_dev_give, d.v, sizeof(s_dev_give));
 				else if (k == "bike")
 					s_dev_bike = d.v[0];
+				else if (k == "tan") // the headset's view
+					s_dev_tan = d.v[0];
 				else if (k == "btn")
 					s_dev_input.buttons = static_cast<uint32_t>(d.v[0]);
 				else if (k == "head" || k == "lp" || k == "rp")
@@ -497,7 +510,7 @@ namespace VR::GameDriver::Games
 			}
 			Input out = s_dev_input;
 			out.serial = in.serial;
-			out.view_tan = in.view_tan;
+			out.view_tan = s_dev_tan > 0 ? s_dev_tan : in.view_tan;
 			out.head_valid = true;
 			if (!s_dev_head)
 			{
@@ -1771,7 +1784,24 @@ namespace VR::GameDriver::Games
 			if (s_dev_on && g.scope && g.pictures % 15 == 0)
 				Log("scope: %.1f times, %.1f degrees", g.zoom, 2.0f * std::atan(shown) * 180.0f / kPi);
 			g.pictures++;
-			s_host->drew(g.in.serial, tan_h, tan_h * 0.75f);
+			// Drawn now, seen when the game puts it on the display: two buffers, turn about.
+			const uint32_t next = Get<uint32_t>(g.gp - 0x5D4) & 1;
+			if (g.waiting_count == 2)
+				g.waiting[0] = g.waiting[--g.waiting_count];
+			g.waiting[g.waiting_count] = {g.in.serial, tan_h, g.waiting_count ? next ^ 1 : next};
+			g.waiting_count++;
+		}
+
+		/// The display turns to the other buffer: the picture there was drawn for this head.
+		void Shown(uint32_t buffer)
+		{
+			if (g.waiting_count && g.waiting[0].buffer != (buffer & 1)) // one that was never shown
+				g.waiting[0] = g.waiting[--g.waiting_count];
+			if (!g.waiting_count)
+				return;
+			const State::Picture p = g.waiting[0];
+			g.waiting[0] = g.waiting[--g.waiting_count];
+			s_host->drew(p.serial, p.tan_h, p.tan_h * 0.75f);
 		}
 
 		// ---- the driver ----
@@ -1825,7 +1855,8 @@ namespace VR::GameDriver::Games
 			ok = ok && host->hook(0x00150414, 0x1040002C, kRocketMuzzle) && host->hook(0x00149F78, 0x27A40100, kRocketTurn) &&
 			     host->hook(0x0014A194, 0xE4F5006C, kThrowSpeed) && host->hook(0x001500C4, 0x8E250000, kFlame) &&
 			     host->hook(0x00277A8C, 0x0C09DCB0, kHudStart) && host->hook(0x00277A94, 0x3C01005C, kHudEnd) &&
-			     host->hook(0x00350690, 0x08077680, kDrawActor) && host->hook(0x00277320, 0x0C092B74, kWideBars);
+			     host->hook(0x00350690, 0x08077680, kDrawActor) && host->hook(0x00277320, 0x0C092B74, kWideBars) &&
+			     host->hook(0x003BC064, 0x8F83FA2C, kShown);
 			// Crossing to the other island: no loading picture and no wait; the game goes on, and the buildings come in as they
 			// are read. Only the ground he is about to stand on is still waited for, and that alone.
 			if (Setting("island_stop", 0) == 0)
@@ -1835,6 +1866,15 @@ namespace VR::GameDriver::Games
 				for (const auto& w : kWords)
 					ok = ok && host->code(w[0], w[1], w[2]);
 			}
+			if (std::any_of(s_dev.begin(), s_dev.end(), [](const DevLine& d) { return d.key == "want"; }))
+				ok = ok && host->hook(0x002ED800, 0x27BDFFA0, kWanted);
+			// What stands behind a nearer building isn't drawn; the game's sum for it goes wrong with eyes this close to a wall and
+			// a view this wide, and whole houses go. All of it is drawn.
+			ok = ok && host->code(0x00434398, 0x146001B7, 0x100001B7);
+			// Houses are loaded 80 m around him whichever way he faces, and farther ones only once they're looked at: too late for a
+			// head that turns. 200 m, and four and a half squares of the map in place of three; there's room with 128 MB.
+			if (s_host->ram_size > 0x02000000)
+				ok = ok && host->code(0x002EE154, 0x3C0342A0, 0x3C034348) && host->code(0x002EE3D0, 0x2861000A, 0x28610015);
 			if (std::any_of(s_dev.begin(), s_dev.end(), [](const DevLine& d) { return d.key == "bike"; }))
 				ok = ok && host->code(0x0027F010, 0x0C05D0B0, 0x0C0E8558); // the game's vehicle cheat makes a bike
 			// The last picture is laid over each one, tinted: the game's glow, and its trails. Of this picture itself, only
@@ -1923,6 +1963,16 @@ namespace VR::GameDriver::Games
 				case kDrawActor:
 					DressActor(r.get(4));
 					break;
+				case kWanted:
+				{
+					const uint32_t ra = r.get(31);
+					if (ra == 0x29CC50 || ra == 0x29CEEC || ra == 0x29E0C8)
+						Log("WANT model %u step %u", r.get(4), g.steps);
+					break;
+				}
+				case kShown:
+					Shown(Get<uint32_t>(r.get(28) - 0x5D4));
+					break;
 				case kWideBars:
 					if (g.scene == Scene::Cut) // no black bars across the eyes
 						r.jump = r.pc + 8;
@@ -2007,7 +2057,7 @@ namespace VR::GameDriver::Games
 			pad = out;
 		}
 
-		const Game s_game = {kVersion, "ViceCity", 2, Arm, Disarm, Vsync, Hit, PadNow};
+		const Game s_game = {kVersion, "ViceCity", 0, Arm, Disarm, Vsync, Hit, PadNow};
 	}
 
 	const Game* ViceCity()

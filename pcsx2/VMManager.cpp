@@ -152,6 +152,9 @@ namespace VMManager
 	static bool OpenArcadeGame(const VMBootParameters& boot_params, Error* error);
 	static void CloseArcadeGame();
 	static void ApplyArcadeSessionSettings(SettingsInterface& si);
+	static bool IsRoomierGame();
+	static void ApplyRoomierGameSettings();
+	static void ApplyRoomierGamePatches();
 	static u32 GetCRCForPatches();
 	static void UpdateDiscDetails(bool booting);
 	static void ClearDiscDetails();
@@ -952,6 +955,50 @@ void VMManager::LoadCoreSettings(SettingsInterface& si)
 
 	if (Arcade::IsActive())
 		ApplyArcadeSessionSettings(si);
+
+	ApplyRoomierGameSettings();
+}
+
+// PSXR: Vice City loads its houses as they come into view and forgets them again, all in 32 MB and off a disc: with a
+// head that turns as it likes they come in too late. It takes all the memory it finds, so it gets the 128 MB map, a disc
+// that is never waited for, and a larger share of the memory for the city (ApplyRoomierGamePatches). The driver
+// (VR/games/ViceCity.cpp) has it load farther around the player when the room is there.
+bool VMManager::IsRoomierGame()
+{
+	return !Arcade::IsActive() && s_disc_crc == 0x248E6126u && s_disc_serial == "SLUS-20552";
+}
+
+void VMManager::ApplyRoomierGameSettings()
+{
+	const bool roomier = IsRoomierGame();
+	cdvdSetQuickDisc(roomier);
+	if (roomier)
+		EmuConfig.Cpu.ExtraMemory = true;
+}
+
+void VMManager::ApplyRoomierGamePatches()
+{
+	if (!IsRoomierGame() || !memGetExtraMemMode())
+		return;
+
+	// The end of the game's heap (32 MB, now 128), and what the streaming keeps in it (14.6 MB, now 46.6) at its three uses.
+	static constexpr u32 words[][3] = {
+		{0x0010040C, 0x3C0201FF, 0x3C0207FF},
+		{0x002E9444, 0x3C0200DE, 0x3C0202DE},
+		{0x002EA0CC, 0x3C0300DE, 0x3C0302DE},
+		{0x002EA3A0, 0x3C0200DE, 0x3C0202DE},
+	};
+	for (const auto& w : words)
+	{
+		if (memRead32(w[0]) != w[1])
+		{
+			Console.Warning("(VR) the game's memory is not the one known; left as it is.");
+			return;
+		}
+	}
+	for (const auto& w : words)
+		memWrite32(w[0], w[2]);
+	Console.WriteLn("(VR) 128 MB for the game, 46 of them for the city.");
 }
 
 // What an arcade board is, laid over the player's settings for as long as its game runs. Nothing is
@@ -2414,6 +2461,7 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
 	IopThread::ChooseMode();
 	UpdateCPUImplementations();
 	mmap_ResetBlockTracking();
+	ApplyRoomierGameSettings(); // PSXR
 	memSetExtraMemMode(EmuConfig.Cpu.ExtraMemory);
 	vuAotResetStickyTripwire();
 	EECycleRate::SyncToConfigured();
@@ -4017,6 +4065,7 @@ void VMManager::Internal::EntryPointCompilingOnCPUThread()
 
 	Patch::ApplyBootPatches();
 	NotifyBootPatchesApplied();
+	ApplyRoomierGamePatches(); // PSXR
 
 	// If the config changes at this point, it's a reset, so the game doesn't currently know about the memcard
 	// so there's no need to leave the eject running.
@@ -4689,7 +4738,7 @@ void VMManager::WarnAboutUnsafeSettings()
 			TRANSLATE_SV("VMManager", "VU Clamp Mode is not set to default, this may break some games."));
 	}
 	// An arcade board runs with Extended RAM because it has it (ApplyArcadeSessionSettings).
-	if (EmuConfig.Cpu.ExtraMemory && !Arcade::IsActive())
+	if (EmuConfig.Cpu.ExtraMemory && !Arcade::IsActive() && !IsRoomierGame())
 	{
 		append(ICON_PF_MICROCHIP,
 			TRANSLATE_SV("VMManager", "Extended RAM is enabled. Compatibility with some games may be affected."));

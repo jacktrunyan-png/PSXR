@@ -169,6 +169,7 @@ extern void cdvdReadLanguageParams(u8* config);
 extern void cdvdLoadNVRAM();
 extern void cdvdSaveNVRAM();
 extern void cdvdReset();
+extern void cdvdSetQuickDisc(bool quick); // PSXR
 extern void cdvdVsync();
 // Recomputes cdvd.RotSpeed for the current disc type; used when restoring
 // state that predates the field (legacy savestates).
