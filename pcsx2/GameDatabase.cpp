@@ -438,6 +438,7 @@ static const char* s_gs_hw_fix_names[] = {
 	"PCRTCOverscan",
 	"coalesceRenderPasses",
 	"nativeCounterDraws",
+	"blendDATE", // PSXR
 	"trilinearFiltering",
 	"skipDrawStart",
 	"skipDrawEnd",
@@ -807,6 +808,9 @@ bool GameDatabaseSchema::GameEntry::configMatchesHWFix(const Pcsx2Config::GSOpti
 		case GSHWFixId::NativeCounterDraws:
 			return (config.UpscaleMultiplier <= 1.0f || static_cast<int>(config.UserHacks_NativeCounterDraws) == value);
 
+		case GSHWFixId::BlendDATE:
+			return (static_cast<int>(config.UserHacks_BlendDATE) == value);
+
 		case GSHWFixId::Mipmap:
 			return (static_cast<int>(config.HWMipmap) == value);
 
@@ -1038,6 +1042,10 @@ void GameDatabaseSchema::GameEntry::applyGSHardwareFixes(
 
 			case GSHWFixId::NativeCounterDraws:
 				config.UserHacks_NativeCounterDraws = (value > 0);
+				break;
+
+			case GSHWFixId::BlendDATE:
+				config.UserHacks_BlendDATE = (value > 0);
 				break;
 
 			case GSHWFixId::Mipmap:

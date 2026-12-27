@@ -200,6 +200,7 @@ The clamp modes are also numerically based.
 * nativeScaling              [`0` or `1` or `2` or `3` or `4`]    {Off, Normal, Aggressive, Normal (Maintain Upscale) or Aggressive (Maintain Upscale)  }             Default: Normal (`0`)
 * nativePaletteDraw          [`0` or `1`]           {Off, On}                               Default: Off (`0`)
 * nativeCounterDraws         [`0` or `1`]           {Off, On}                               Default: Off (`0`)
+* blendDATE                  [`0` or `1`]           {Off, On}                               Default: Off (`0`)
 * roundSprite                [`0` or `1` or `2`]    {Off, Half or Full}                     Default: Off (`0`)
 
 ## Game Fixes

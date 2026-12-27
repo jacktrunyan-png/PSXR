@@ -860,6 +860,7 @@ Pcsx2Config::GSOptions::GSOptions()
 	UserHacks_BilinearHack = GSBilinearDirtyMode::Automatic;
 	UserHacks_NativePaletteDraw = false;
 	UserHacks_NativeCounterDraws = false;
+	UserHacks_BlendDATE = false;
 
 	DumpReplaceableTextures = false;
 	DumpReplaceableMipmaps = false;
@@ -1191,6 +1192,7 @@ void Pcsx2Config::GSOptions::LoadSave(SettingsWrapper& wrap)
 	SettingsWrapIntEnumEx(UserHacks_BilinearHack, "UserHacks_BilinearHack");
 	SettingsWrapBitBoolEx(UserHacks_NativePaletteDraw, "UserHacks_NativePaletteDraw");
 	SettingsWrapBitBoolEx(UserHacks_NativeCounterDraws, "UserHacks_NativeCounterDraws");
+	SettingsWrapBitBoolEx(UserHacks_BlendDATE, "UserHacks_BlendDATE");
 	SettingsWrapIntEnumEx(UserHacks_TextureInsideRt, "UserHacks_TextureInsideRt");
 	SettingsWrapIntEnumEx(UserHacks_Limit24BitDepth, "UserHacks_Limit24BitDepth");
 	SettingsWrapBitBoolEx(UserHacks_EstimateTextureRegion, "UserHacks_EstimateTextureRegion");
@@ -1447,6 +1449,7 @@ void Pcsx2Config::GSOptions::MaskUserHacks(bool respect_claims)
 	UserHacks_DisableSafeFeatures = false;
 	UserHacks_DisableRenderFixes = false;
 	UserHacks_NativeCounterDraws = false;
+	UserHacks_BlendDATE = false;
 	SkipDrawStart = 0;
 	SkipDrawEnd = 0;
 }

@@ -68662,6 +68662,7 @@ SLUS-20824:
   region: "NTSC-U"
   gsHWFixes:
     roundSprite: 1 # Fix horizontal and vertical lines when racing.
+    blendDATE: 1 # PSXR: the cars' shine without 200 copies of the picture a frame.
     hwDownloadMode: 2 # PSXR: no waits for the GPU while racing. Never 3: the game reads its uploads back at start-up and in loading, and every texture is scrambled when the GS thread is not waited for.
   memcardFilters:
     - "PSCD10088" # Enables EA Sports BIO.

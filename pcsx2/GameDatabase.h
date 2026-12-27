@@ -68,6 +68,7 @@ namespace GameDatabaseSchema
 		PCRTCOverscan,
 		CoalesceRenderPasses,
 		NativeCounterDraws,
+		BlendDATE, // PSXR
 
 		// integer settings
 		TrilinearFiltering,

@@ -8612,6 +8612,46 @@ void GSRendererHW::EmulateDATESelectMethod(DATEOptions& date_options, GSTextureC
 	pxAssert(!(date_options.primid && date_options.barrier));
 }
 
+// PSXR: a destination alpha test without a copy of the target (GameIndex blendDATE). Where the driver can't read the
+// target inside a pass (the Quest's), each tested draw ends the pass, copies the target and starts two more: NASCAR
+// Thunder 2004 lays every car's shine this way, 200 draws of 670 in a picture, 400 passes. Its test asks for the alpha
+// of what the cars and the cockpit are made of, which is 128 or nothing where such a draw passes the depth test.
+//   Cs * F + Cd: the blend unit multiplies Cs by the alpha it finds, which is 1.0 where the test passes (the target is
+//   alpha scaled) and 0 where it doesn't; alpha the same way, As where it passes and Ad where it doesn't.
+//   Anything else over Cd (dirt and shade over the same surfaces): drawn without the test.
+void GSRendererHW::EmulateDATEByBlend(DATEOptions& date_options, GSTextureCache::Target* rt, bool scale_rt_alpha)
+{
+	if (!GSConfig.UserHacks_BlendDATE || !date_options.enabled || !rt || !m_cached_ctx.TEST.DATM ||
+		date_options.barrier || m_conf.date_copy != GSAlphaBitLogicOp::NoDateCopy || !PRIM->ABE ||
+		m_context->ALPHA.D != 1 || m_conf.require_one_barrier || m_conf.require_full_barrier || !m_conf.blend.enable ||
+		m_conf.blend_multi_pass.enable || m_texture_shuffle || m_channel_shuffle ||
+		(m_conf.colormask.wrgba & 0x7) != 0x7)
+	{
+		return;
+	}
+
+	if (m_context->ALPHA.A == 0 && m_context->ALPHA.B == 2)
+	{
+		// Only the plain sum has its source factor free.
+		if (!scale_rt_alpha || m_conf.blend.op != GSDevice::OP_ADD || m_conf.blend.src_factor != GSDevice::CONST_ONE ||
+			m_conf.blend.dst_factor != GSDevice::CONST_ONE)
+		{
+			return;
+		}
+		m_conf.blend.src_factor = GSDevice::DST_ALPHA;
+		m_conf.blend.src_factor_alpha = GSDevice::DST_ALPHA;
+		m_conf.blend.dst_factor_alpha = GSDevice::INV_DST_ALPHA;
+
+		// The new alpha lies between the old one and As, so the range holds; the exact values don't.
+		rt->m_alpha_known = GSAlphaKnownBits::Known::Nothing();
+		rt->m_alpha_known_via_union = false;
+		rt->m_alpha_rects.Clear();
+	}
+
+	GL_PERF("DATE: by the blend unit");
+	date_options = {};
+}
+
 void GSRendererHW::EmulateDATEGetConfig(DATEOptions& date_options, bool scale_rt_alpha, GSDevice::RecycledTexture& temp_ds)
 {
 	if (!date_options.enabled)
@@ -13757,6 +13797,7 @@ bool GSRendererHW::DeriveDrawState(GSTextureCache::Target* rt, GSTextureCache::T
 
 	// DATE backend configuration
 	// If we're doing stencil DATE and we don't have a depth buffer, out.temp_ds is a temporary one.
+	EmulateDATEByBlend(date_options, rt, new_scale_rt_alpha); // PSXR
 	EmulateDATEGetConfig(date_options, new_scale_rt_alpha, out.temp_ds);
 
 	// Vertex shader config

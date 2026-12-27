@@ -1020,6 +1020,9 @@ struct Pcsx2Config
 					// Draw a +-1 counter draw on the colclip path (shadow volumes counted by colour
 					// wrap-around) at the target's native resolution. See GSRendererHW::IsColClipCounterDraw().
 					UserHacks_NativeCounterDraws : 1,
+					// PSXR: destination alpha tests by the blend unit, not by a copy of the target. For games
+					// whose tested alpha is all or nothing. See GSRendererHW::EmulateDATEByBlend().
+					UserHacks_BlendDATE : 1,
 					UserHacks_EstimateTextureRegion : 1,
 					UserHacks_DrawBuffering : 1,
 					UserHacks_RewriteLargeSTCoords : 1,
