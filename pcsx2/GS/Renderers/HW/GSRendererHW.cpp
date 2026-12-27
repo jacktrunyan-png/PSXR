@@ -14071,7 +14071,9 @@ __ri void GSRendererHW::DrawPrims(GSTextureCache::Target* rt, GSTextureCache::Ta
 		                      (hud_near || (m_vt.m_eq.z && (PRIM->FST || m_vt.m_eq.q || !PRIM->TME) && !m_cached_ctx.DepthRead())) &&
 		                      (PRIM->TME || PRIM->ABE) && (!hud_light || m_cached_ctx.DepthRead()) &&
 		                      !(m_r.width() * 10 >= hud_screen.width() * 9 && m_r.height() * 2 >= hud_screen.height());
-		const bool hud_flat = hud_piece && hud_moves && !psxr_eyes && !stays(m_r);
+		// hudAll: NASCAR Thunder 2004 draws boxes of different q together, and its lettering a little tilted.
+		const bool hud_all = m_hud_rule == GSPsxrEyes::kHudAll && m_cached_ctx.FRAME.Block() == m_world_fbp && !m_cached_ctx.DepthRead();
+		const bool hud_flat = (hud_piece || hud_all) && hud_moves && !psxr_eyes && !stays(m_r);
 		if (hud_moves && !psxr_eyes && m_hud_log == 1) [[unlikely]]
 			Console.WriteLnFmt("(VR)   {} hud {} model {} blend {}{}{}{}, one picture", s_n, hud_flat, hud_model,
 				static_cast<u32>(hud_blend.A), static_cast<u32>(hud_blend.B), static_cast<u32>(hud_blend.C), static_cast<u32>(hud_blend.D));
@@ -14547,6 +14549,9 @@ void GSRendererHW::LatchHeadMove(bool new_picture)
 		return std::clamp(static_cast<float>(percent.load(std::memory_order_relaxed)) / 100.0f, 0.01f, 1.5f);
 	};
 	m_hud_scale = GSVector2(scale(GSPsxrEyes::s_hud_spacing_x), scale(GSPsxrEyes::s_hud_spacing_y));
+	m_hud_rule = GSPsxrEyes::s_hud_rule.load(std::memory_order_relaxed);
+	if (m_hud_rule == GSPsxrEyes::kHudNone)
+		m_hud_scale = GSVector2(1.0f, 1.0f);
 	m_world_view_last = m_world_view;
 	m_world_view = GSVector4i::zero();
 	// PSXR_IMMERSIVE_LOG: each draw of the second game picture after the HUD's scale changed.

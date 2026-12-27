@@ -992,6 +992,7 @@ namespace
 			}
 			follow.counter_address = counter.value();
 			follow.frame_age = age.value();
+			follow.hud_all = f.has_child("hudAll") && nodeVal(f["hudAll"]) == "true";
 			cam.follow = std::move(follow);
 		}
 

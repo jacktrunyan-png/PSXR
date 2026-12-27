@@ -241,6 +241,9 @@ namespace VR::ProfileDB
 		std::vector<CameraGuard> when;
 		u32 counter_address = 0;
 		u32 frame_age = 2;
+		/// `hudAll: true`: HUD Spacing moves everything drawn over the world while the head turns the camera, and nothing
+		/// while it doesn't.
+		bool hud_all = false;
 	};
 
 	struct CameraCodeHook

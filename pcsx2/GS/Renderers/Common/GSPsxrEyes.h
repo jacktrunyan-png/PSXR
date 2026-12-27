@@ -54,6 +54,16 @@ namespace GSPsxrEyes
 	/// A box of the view, percent (left, top, right, bottom from the low byte up), that HUD Spacing leaves alone; 0: none.
 	/// The camera driver's, from the profile's `hudStay`.
 	inline std::atomic<u32> s_hud_stay{0};
+	/// What HUD Spacing moves, the camera driver's, from the profile's follow `hudAll`. Usual: what looks like a piece of a
+	/// HUD, one by one. All: everything put over the world with no depth test, tilted lettering too. None: a picture that
+	/// is on the flat screen now, whose HUD stays the game's.
+	enum HudRule : int
+	{
+		kHudUsual,
+		kHudAll,
+		kHudNone,
+	};
+	inline std::atomic<int> s_hud_rule{kHudUsual};
 
 	inline bool Active()
 	{
