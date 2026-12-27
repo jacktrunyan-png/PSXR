@@ -68662,6 +68662,7 @@ SLUS-20824:
   region: "NTSC-U"
   gsHWFixes:
     roundSprite: 1 # Fix horizontal and vertical lines when racing.
+    hwDownloadMode: 3 # PSXR: reads part of each frame back while racing; waiting for the GPU there halves the speed.
   memcardFilters:
     - "PSCD10088" # Enables EA Sports BIO.
     - "SLUS-20824"
@@ -69227,6 +69228,8 @@ SLUS-20919:
   name: "ESPN - NFL 2K5"
   region: "NTSC-U"
   compat: 5
+  gsHWFixes:
+    backThread: 1 # PSXR: one GS thread is nearly full during plays; two hold 60.
 SLUS-20920:
   name: "ESPN - NBA 2K5"
   region: "NTSC-U"
