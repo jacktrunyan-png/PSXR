@@ -25,6 +25,8 @@
 #include "GS/GSGL.h"
 #include "GS/GSPerfMon.h"
 #include "GS/GSUtil.h"
+#include "PerformanceMetrics.h"
+#include "VR/CameraDriver.h" // PSXR Immersive
 #include "Host.h"
 #include "common/Console.h"
 #include "common/ScopedGuard.h"
@@ -257,6 +259,19 @@ void GSRendererHW::UpdateSettings(const Pcsx2Config::GSOptions& old_config)
 void GSRendererHW::VSync(u32 field, bool registers_written, bool idle_frame)
 {
 	LatchHeadMove(registers_written || g_perfmon.HasDisplayFramebufferSpriteBlits());
+	// PSXR Immersive: a new picture or the last one again, told as the game's own frame rate is.
+	switch (PerformanceMetrics::GetInternalFPSMethod())
+	{
+		case PerformanceMetrics::InternalFPSMethod::GSPrivilegedRegister:
+			VR::CameraDriver::NoteShown(registers_written);
+			break;
+		case PerformanceMetrics::InternalFPSMethod::DISPFBBlit:
+			VR::CameraDriver::NoteShown(g_perfmon.HasDisplayFramebufferSpriteBlits());
+			break;
+		default:
+			VR::CameraDriver::NoteShown(true);
+			break;
+	}
 	m_row_run.open = false;
 	CopyRunDisarm();
 	BurstMemoEndFrame(idle_frame);

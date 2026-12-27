@@ -16,9 +16,7 @@
 #include "VR/VRProfileDB.h"
 #include "VR/Vu1Patch.h"
 
-#include "GS.h"
 #include "GS/Renderers/Common/GSPsxrEyes.h"
-#include "Hw.h"
 #include "Memory.h"
 #include "VMManager.h"
 
@@ -1015,21 +1013,6 @@ namespace VR::CameraDriver
 			s_follow_take = {};
 		}
 
-		// Vsyncs since the game turned the display to another buffer, for one that shows each picture more than once.
-		u32 s_follow_shown_fb = ~0u;
-		u32 s_follow_held = 0;
-		constexpr u32 kFollowMostHeld = 5; // longer without a turn: the game doesn't show its pictures that way
-
-		u32 PictureHeld()
-		{
-			constexpr u32 fbp = 0x1FF; // DISPFB's buffer; the rest moves with the field
-			const u32 fb = (*reinterpret_cast<const u32*>(PS2GS_BASE(GS_DISPFB1)) & fbp) |
-			               ((*reinterpret_cast<const u32*>(PS2GS_BASE(GS_DISPFB2)) & fbp) << 16);
-			s_follow_held = fb != s_follow_shown_fb ? 0 : s_follow_held + 1;
-			s_follow_shown_fb = fb;
-			return s_follow_held <= kFollowMostHeld ? s_follow_held : 0;
-		}
-
 		// `written`: the head in the cell until now (0: none); `on`: the scene is one the head turns. True: tracked.
 		bool ApplyFollow(const ProfileDB::CameraProfile& cam, u32 written, bool on, const HeadSnapshot& pose)
 		{
@@ -1062,7 +1045,7 @@ namespace VR::CameraDriver
 					Console.WriteLn("(VR) follow: the camera is the game's again.");
 			}
 			Take now = live ? s_follow_take : Take{};
-			now.held = PictureHeld();
+			now.repeats = true;
 			StoreTake(now);
 			HoldLens(cam, pose);
 			return live;
@@ -1469,6 +1452,17 @@ namespace VR::CameraDriver
 	void SetGsTag(u32 tag)
 	{
 		s_gs_tag.store(tag, std::memory_order_relaxed);
+	}
+
+	void NoteShown(bool fresh)
+	{
+		constexpr u32 most = 5; // longer: a picture that stands still, not one shown again
+		static u32 s_held = 0;  // the GS thread's
+		s_held = fresh ? 0 : s_held + 1;
+		const u32 tag = GsTag();
+		std::lock_guard lock(s_takes_mutex);
+		if (Take& t = s_takes[tag % kTakes]; t.id == tag && t.repeats)
+			t.held = s_held <= most ? s_held : 0;
 	}
 
 	u32 GsTag()
