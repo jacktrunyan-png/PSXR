@@ -199,6 +199,10 @@ namespace VR::GameDriver::Games
 			kWanted, // a house is asked for because it's in view (development)
 			kShown, // a finished picture goes on the display
 			kDrawCar, // the people in a car are drawn, and its body is about to be
+			kCityDrawn, // houses, cars and people are drawn; water, glass and lights come next
+			kLampPanel, // a bright panel over a car's lamp, (place, up, the car, ...)
+			kStation, // the game counts a press of the radio's button
+			kFlatPiece, // corners and triangles straight on the screen: the display's pieces, among others
 		};
 
 		// ---- what is going on ----
@@ -247,6 +251,7 @@ namespace VR::GameDriver::Games
 			V3 head_was;
 			float yaw_was = 0;
 			bool head_known = false;
+			bool display = false; // the game is drawing its display
 			std::chrono::steady_clock::time_point head_time;
 			V3 head_from;           // where the head was (OpenXR, metres) when it was put at Tommy's eyes
 			float head_yaw_from = 0; // and which way it looked
@@ -301,6 +306,7 @@ namespace VR::GameDriver::Games
 			float wheel_from[2] = {}, wheel_turn = 0, wheel_kept = 0;
 			bool car_gun = false;
 			bool radio_touched = false;
+			int radio_back = 0; // vsyncs in which a press counted is for the station before
 
 			// A cutscene: Tommy's figure in it, and the eyes' place on it.
 			uint32_t actor = 0;
@@ -358,6 +364,8 @@ namespace VR::GameDriver::Games
 			bool two_hands = true; // the left grip steadies a long gun
 			bool cabin = true;     // PSXR's own inside for a car
 			bool guns = false, throwing = true, melee = true, pockets = true, drive_by = true, wheel = true, lean = true, radio = true;
+			float near_plane = 0.08f;
+			bool near_display = true; // map, money and the rest nearer the middle of his view
 			bool dot = true;       // on who'd be hit
 			bool turn_body = true;
 			bool glare = false;
@@ -397,6 +405,7 @@ namespace VR::GameDriver::Games
 		float s_dev_give[3] = {}; // a weapon: its type, its model, how many shots
 		float s_dev_bike = 0; // make a motorbike of this model and stand beside it
 		uint32_t s_dev_made = 0;
+		int s_dev_hud = 0; // log so many pictures' display
 		bool s_dev_reset = false; // a jump of the head counts as his resetting the view
 		float s_dev_meet = 0; // put Tommy so far from the nearest person, facing them
 		float s_dev_place[3][5] = {}; // head, left, right: x, y, z metres; yaw, pitch degrees
@@ -496,6 +505,13 @@ namespace VR::GameDriver::Games
 					std::memcpy(s_dev_give, d.v, sizeof(s_dev_give));
 				else if (k == "trace")
 					s_dev_trace = d.v[0] != 0;
+				else if (k == "hud")
+					s_dev_hud = d.v[0];
+				else if (k == "weather") // 0 sun, 1 clouds, 2 rain, 3 fog, 5 a hurricane
+				{
+					for (const uint32_t w : {0xC34u, 0xC30u, 0xC2Cu})
+						Put(g.gp - w, static_cast<int16_t>(d.v[0]));
+				}
 				else if (k == "reset")
 					s_dev_reset = d.v[0] != 0;
 				else if (k == "bike")
@@ -1648,15 +1664,20 @@ namespace VR::GameDriver::Games
 
 			if (s_set.radio && !bike && HandSeen(1) && !g.wheel[1] && !g.car_gun)
 			{
-				const float far = Length(place(1) - V3{0.38f, 0.62f, -0.38f});
-				if (far < 0.13f && !g.radio_touched)
+				// The stereo's face, 25 cm across: its left half goes back a station, its right half on to the next.
+				const V3 p = place(1) - V3{0.38f, 0.49f, -0.39f};
+				g.radio_back -= g.radio_back > 0;
+				const float wider = g.radio_touched ? 0.05f : 0.0f;
+				const bool there = std::abs(p.x) < 0.16f + wider && std::abs(p.z) < 0.12f + wider && p.y > -wider && p.y < 0.35f;
+				if (there && !g.radio_touched)
 				{
-					g.radio_touched = true;
+					g.radio_back = p.x < 0 ? 20 : 0;
 					s_radio.store(5, std::memory_order_relaxed);
-					s_host->buzz(1, 0.5f, 0.04f);
+					s_host->buzz(1, 0.5f, p.x < 0 ? 0.09f : 0.04f);
+					if (s_dev_on)
+						Log("the stereo's %s half", p.x < 0 ? "left" : "right");
 				}
-				else if (far > 0.19f)
-					g.radio_touched = false;
+				g.radio_touched = there;
 			}
 		}
 
@@ -1962,12 +1983,16 @@ namespace VR::GameDriver::Games
 
 		constexpr uint32_t kCarBody = 0x0029FC54; // the car in s3 draws its body, and goes on 12 bytes later
 		constexpr uint32_t kRenderState = 0x003A5CD0, kLooseBegin = 0x003D2360, kLooseDraw = 0x003D17C8, kLooseEnd = 0x003D2408;
+		constexpr uint32_t kStateGet = 0x00449D4C; // where the game keeps the address of its routine that reads one of those back
 		constexpr uint32_t kLoose = 0x00096000, kLooseSize = 0x00059FF0; // memory the game has no use for
 		constexpr uint32_t kLooseMark = kLoose + kLooseSize, kOurs = 0x52585350; // and that it's this driver's, in a saved state
 
 		struct CabinState
 		{
 			int step = 0; // 0: not drawing
+			uint32_t states[4] = {}; // the game's own, to put back
+			uint32_t hidden = 0; // the picture the car's body was left out of
+			bool is_hidden = false;
 			uint32_t picture = 0, at = 0, drawn = 0, car = 0;
 			std::vector<uint16_t> batches;
 			std::vector<uint32_t> colours;
@@ -2137,6 +2162,27 @@ namespace VR::GameDriver::Games
 
 		/// His car's body is about to be drawn, after the people in it: this inside takes its place, drawn by the game's own
 		/// routines, each of which comes back to this same instruction.
+		void HideBody(Regs& r)
+		{
+			CabinState& c = s_cabin;
+			if (!s_set.cabin || g.scene != Scene::Car || !g.drawn || r.get(19) != g.car || !CabinFits(g.car, c.open))
+				return;
+			if (!c.room_checked)
+			{
+				c.room_checked = c.room = true;
+				for (uint32_t i = 0; i < kLooseSize; i += 4)
+					c.room = c.room && (Get<uint32_t>(kLooseMark) == kOurs || Get<uint32_t>(kLoose + i) == 0);
+				Log(c.room ? "the car has its new inside" : "no room for the car's new inside");
+			}
+			if (!c.room)
+				return;
+			c.hidden = g.pictures;
+			c.is_hidden = true;
+			r.jump = r.pc + 12;
+		}
+
+		/// The city stands: the car's new inside goes in now, where the game begins with loose triangles of its own. Any earlier,
+		/// among the city's models, and what the game draws next loses its textures.
 		void DrawCabin(Regs& r)
 		{
 			CabinState& c = s_cabin;
@@ -2144,17 +2190,9 @@ namespace VR::GameDriver::Games
 				c.step = 0;
 			if (!c.step)
 			{
-				if (!s_set.cabin || g.scene != Scene::Car || !g.drawn || r.get(19) != g.car || !CabinFits(g.car, c.open))
+				if (!c.is_hidden || c.hidden != g.pictures)
 					return;
-				if (!c.room_checked)
-				{
-					c.room_checked = c.room = true;
-					for (uint32_t i = 0; i < kLooseSize; i += 4)
-						c.room = c.room && (Get<uint32_t>(kLooseMark) == kOurs || Get<uint32_t>(kLoose + i) == 0);
-					Log(c.room ? "the car has its new inside" : "no room for the car's new inside");
-				}
-				if (!c.room)
-					return;
+				c.is_hidden = false;
 				Put(kLooseMark, kOurs);
 				CabinBegin(g.car);
 				if (s_dev_on && g.pictures % 60 == 0)
@@ -2174,52 +2212,62 @@ namespace VR::GameDriver::Games
 				r.set(31, r.pc);
 				r.jump = fn;
 			};
+			// No picture on it, behind what's nearer, before what's farther, both sides. The game sets some of these once and
+			// for all (which sides are drawn, for one), so each goes back to what it was: else the ground goes missing.
+			static constexpr uint32_t kStates[][2] = {{1, 0}, {6, 1}, {8, 1}, {20, 1}};
+			constexpr int kMany = static_cast<int>(std::size(kStates));
+			constexpr int kBatch = 1 + 2 * kMany, kBack = kBatch + 3;
 			for (;;)
 			{
-				switch (c.step)
+				if (c.step < kBatch)
 				{
-					case 1: // no picture on it
-						c.step = 2;
-						return call(kRenderState, 1, 0, 0, 0);
-					case 2: // both sides
-						c.step = 3;
-						return call(kRenderState, 20, 1, 0, 0);
-					case 3:
+					const int i = (c.step - 1) / 2;
+					if ((c.step - 1) % 2 == 0)
 					{
-						if (c.drawn >= c.batches.size())
-						{
-							c.step = 6;
-							break;
-						}
-						const Cabin::Batch& b = Cabin::kBatches[c.batches[c.drawn]];
-						const uint32_t size = (b.count * 36 + b.indices * 2 + 15) & ~15u;
-						if (c.at + size > kLoose + kLooseSize)
-							c.at = kLoose;
-						CabinPut(b, c.at, c.at + b.count * 36);
-						c.step = 4;
-						return call(kLooseBegin, c.at, b.count, 0, 2);
+						c.step++;
+						return call(Get<uint32_t>(kStateGet), kStates[i][0], kLoose, 0, 0);
 					}
-					case 4:
-					{
-						const Cabin::Batch& b = Cabin::kBatches[c.batches[c.drawn++]];
-						const uint32_t indices = c.at + b.count * 36;
-						c.at += (b.count * 36 + b.indices * 2 + 15) & ~15u;
-						c.step = r.get(2) ? 5 : 3;
-						if (c.step == 3)
-							break;
-						return call(kLooseDraw, 4, indices, b.indices, 0); // a chain
-					}
-					case 5:
-						c.step = 3;
-						return call(kLooseEnd, 0, 0, 0, 0);
-					case 6: // one side again, as the game has it
-						c.step = 7;
-						return call(kRenderState, 20, 2, 0, 0);
-					default:
-						c.step = 0;
-						r.jump = r.pc + 12;
-						return;
+					c.states[i] = Get<uint32_t>(kLoose);
+					c.step++;
+					return call(kRenderState, kStates[i][0], kStates[i][1], 0, 0);
 				}
+				if (c.step == kBatch)
+				{
+					if (c.drawn >= c.batches.size())
+					{
+						c.step = kBack;
+						continue;
+					}
+					const Cabin::Batch& b = Cabin::kBatches[c.batches[c.drawn]];
+					const uint32_t size = (b.count * 36 + b.indices * 2 + 15) & ~15u;
+					if (c.at + size > kLoose + kLooseSize)
+						c.at = kLoose;
+					CabinPut(b, c.at, c.at + b.count * 36);
+					c.step = kBatch + 1;
+					return call(kLooseBegin, c.at, b.count, 0, 2);
+				}
+				if (c.step == kBatch + 1)
+				{
+					const Cabin::Batch& b = Cabin::kBatches[c.batches[c.drawn++]];
+					const uint32_t indices = c.at + b.count * 36;
+					c.at += (b.count * 36 + b.indices * 2 + 15) & ~15u;
+					c.step = r.get(2) ? kBatch + 2 : kBatch;
+					if (c.step == kBatch)
+						continue;
+					return call(kLooseDraw, 4, indices, b.indices, 0); // a chain
+				}
+				if (c.step == kBatch + 2)
+				{
+					c.step = kBatch;
+					return call(kLooseEnd, 0, 0, 0, 0);
+				}
+				if (const int i = c.step - kBack; i < kMany)
+				{
+					c.step++;
+					return call(kRenderState, kStates[i][0], c.states[i], 0, 0);
+				}
+				c.step = 0;
+				return;
 			}
 		}
 
@@ -2248,6 +2296,8 @@ namespace VR::GameDriver::Games
 			s_set.wheel = on("hand_steering", true);
 			s_set.lean = on("bike_lean", true);
 			s_set.radio = on("touch_radio", true);
+			s_set.near_display = on("near_display", true);
+			s_set.near_plane = std::clamp(Setting("near_plane", 0.08f), 0.02f, 0.9f);
 			s_set.dot = on("aim_dot", true);
 			s_set.turn_body = on("turn_body", true);
 			s_set.glare = on("glare", false);
@@ -2277,7 +2327,8 @@ namespace VR::GameDriver::Games
 			     host->hook(0x0014A194, 0xE4F5006C, kThrowSpeed) && host->hook(0x001500C4, 0x8E250000, kFlame) &&
 			     host->hook(0x00277A8C, 0x0C09DCB0, kHudStart) && host->hook(0x00277A94, 0x3C01005C, kHudEnd) &&
 			     host->hook(0x00350690, 0x08077680, kDrawActor) && host->hook(0x00277320, 0x0C092B74, kWideBars) &&
-			     host->hook(0x003BC064, 0x8F83FA2C, kShown) && host->hook(kCarBody, 0x8F39003C, kDrawCar);
+			     host->hook(0x003BC064, 0x8F83FA2C, kShown) && host->hook(kCarBody, 0x8F39003C, kDrawCar) && host->hook(0x00277A18, 0x0C0B880C, kCityDrawn) && host->hook(0x00337970, 0xC4820000, kLampPanel) &&
+			     host->hook(0x0030ACB0, 0x24630001, kStation) && host->hook(0x003A5D80, 0x3C030045, kFlatPiece) && host->hook(0x003A5DA8, 0x3C030045, kFlatPiece);
 			// Crossing to the other island: no loading picture and no wait; the game goes on, and the buildings come in as they
 			// are read. Only the ground he is about to stand on is still waited for, and that alone.
 			if (Setting("island_stop", 0) == 0)
@@ -2289,6 +2340,12 @@ namespace VR::GameDriver::Games
 			}
 			if (std::any_of(s_dev.begin(), s_dev.end(), [](const DevLine& d) { return d.key == "want"; }))
 				ok = ok && host->hook(0x002ED800, 0x27BDFFA0, kWanted);
+			// Water and blood on the glass of a camera: these are eyes.
+			if (Setting("lens_drops", 0) == 0)
+				for (const uint32_t pc : {0x002CAA10u, 0x002CAA2Cu, 0x002CABA4u, 0x002CABC4u})
+					ok = ok && host->code(pc, 0x0C0E01F0, 0);
+			// Falling rain is laid over the picture, whatever is there. With a depth of its own (FlatPiece), a car keeps it out.
+			ok = ok && host->code(0x0013D278, 0x0000282D, 0x24050001) && host->code(0x00139FB8, 0x0000282D, 0x24050001);
 			// How far things are drawn goes by the lens, 70 degrees over its width: made for a zoom, it takes a third off for a
 			// headset's view. The city is drawn this much farther than on a television instead (the game's own limit is 2).
 			{
@@ -2327,9 +2384,87 @@ namespace VR::GameDriver::Games
 			return Length(to) < 0.6f && Dot(Unit(to), FromXrTurn(g.in.head_quat).f) > 0.88f;
 		}
 
+		/// The display was made for the corners of a television, where a headset's lens is a blur. Each part of it has a place
+		/// nearer the middle and a size of its own, in the game's 640 by 448 (HUD Spacing's 60 % comes on top).
+		struct Part
+		{
+			float left, top, right, bottom; // it's this part when its middle is in here
+			float from_x, from_y;           // this spot of it
+			float to_x, to_y;               // goes here
+			float size;
+		};
+		constexpr Part kParts[] = {
+			{0, 315, 150, 448, 87, 370, 203, 320, 1.2f},    // the map
+			{385, 0, 640, 230, 605, 23, 471, 84, 0.85f},    // clock, money, health, weapon, stars; a job's counters
+			{0, 0, 250, 230, 30, 26, 116, 84, 0.78f},       // a hint
+			{250, 0, 385, 75, 320, 51, 320, 74, 0.85f},     // the radio station's name
+			{400, 290, 640, 448, 607, 404, 479, 373, 0.8f}, // a car's or a street's name
+			{150, 290, 400, 448, 320, 430, 320, 392, 0.8f}, // what people say
+		};
+
+		/// Falling rain, flat on the screen: three metres off in a car, so that only its windows show it; else right before him.
+		void RainPiece(Regs& r)
+		{
+			const float close = Get<float>(g.gp - 0x1CA4), far = Get<float>(g.gp - 0x1CA0);
+			const float front = Get<float>(g.gp - 0x1C1C), back = Get<float>(g.gp - 0x1C18);
+			const float at = g.scene == Scene::Car ? 3.0f : close * 1.01f;
+			if (!(close > 0 && far > close))
+				return;
+			const float depth = front + (at - close) * (back - front) * far / ((far - close) * at);
+			const uint32_t corners = r.get(5), many = r.get(6);
+			if (many > 4096 || corners < 0x00100000 || corners + many * 64 > s_host->ram_size)
+				return;
+			for (uint32_t i = 0; i < many; i++)
+				Put(corners + i * 64 + 8, depth);
+		}
+
+		/// A piece of the display is about to be drawn: its corners, 64 bytes each, x and y first.
+		void FlatPiece(Regs& r)
+		{
+			if (!g.display)
+			{
+				if (r.get(31) == 0x0013D2A8 || r.get(31) == 0x00139FE8)
+					RainPiece(r);
+				return;
+			}
+			const uint32_t at = r.get(5), many = r.get(6);
+			if (many == 0 || many > 4096 || (at & 3) != 0 || at < 0x00100000 || at + many * 64 > s_host->ram_size)
+				return;
+			float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+			for (uint32_t i = 0; i < many; i++)
+			{
+				const float x = Get<float>(at + i * 64), y = Get<float>(at + i * 64 + 4);
+				x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
+			}
+			if (s_dev_hud > 0)
+				Log("piece from %x, kind %u, %u corners at %x: %.0f,%.0f to %.0f,%.0f", r.get(31) - 8, r.get(4), many, at, x0, y0, x1, y1);
+			if (!s_set.near_display || g.scope || g.scene == Scene::Flat || g.scene == Scene::Cut || x1 - x0 > 600 || y1 - y0 > 300)
+				return; // a fade, the scope's rim
+			const float x = (x0 + x1) * 0.5f, y = (y0 + y1) * 0.5f;
+			for (const Part& p : kParts)
+			{
+				if (x < p.left || x >= p.right || y < p.top || y >= p.bottom)
+					continue;
+				for (uint32_t i = 0; i < many; i++)
+				{
+					const uint32_t v = at + i * 64;
+					Put(v, (Get<float>(v) - p.from_x) * p.size + p.to_x);
+					Put(v + 4, (Get<float>(v + 4) - p.from_y) * p.size + p.to_y);
+				}
+				break;
+			}
+		}
+
 		/// The game's display (map, money, health, the scope's rim) is about to be drawn, or has been.
 		void Display(bool start, Regs& r)
 		{
+			g.display = start;
+			if (start && s_dev_hud > 0)
+			{
+				s_dev_hud--;
+				Log("flat things: near %f far %f, depth %f to %f; the camera's %f %f", Get<float>(g.gp - 0x1CA4), Get<float>(g.gp - 0x1CA0), Get<float>(g.gp - 0x1C1C), Get<float>(g.gp - 0x1C18),
+					Get<float>(Get<uint32_t>(kCamera + 0x810) + 0x80), Get<float>(Get<uint32_t>(kCamera + 0x810) + 0x84));
+			}
 			const uint32_t mode = kCamMode + kCamSize * Get<uint8_t>(kActiveCam);
 			if (!start)
 			{
@@ -2363,7 +2498,7 @@ namespace VR::GameDriver::Games
 					break;
 				case kNearPlane:
 					if (g.scene != Scene::Flat)
-						r.setf(12, 0.08f);
+						r.setf(12, s_set.near_plane);
 					break;
 				case kDrawPed:
 					if (r.get(18) == Get<uint32_t>(kPlayer))
@@ -2404,11 +2539,29 @@ namespace VR::GameDriver::Games
 					Shown(Get<uint32_t>(r.get(28) - 0x5D4));
 					break;
 				case kDrawCar:
+					HideBody(r);
+					break;
+				case kCityDrawn:
 					DrawCabin(r);
+					break;
+				case kLampPanel: // they'd hang before the windshield, with none of the body they belong on
+					if (g.scene == Scene::Car && r.get(6) == g.car && s_cabin.hidden && s_cabin.hidden + 2 >= g.pictures)
+						r.jump = r.get(31);
 					break;
 				case kWideBars:
 					if (g.scene == Scene::Cut) // no black bars across the eyes
 						r.jump = r.pc + 8;
+					break;
+				case kStation:
+					// It only knows the next one, of ten in a ring with silence: nine on is one back.
+					if (g.radio_back > 0)
+						r.set(3, r.get(3) + 8);
+					g.radio_back = 0;
+					if (s_dev_on)
+						Log("station %u, %u presses on", Get<uint8_t>(g.car + 0x238), r.get(3) + 1);
+					break;
+				case kFlatPiece:
+					FlatPiece(r);
 					break;
 				case kHudStart:
 				case kHudEnd:
