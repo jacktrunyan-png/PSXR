@@ -619,6 +619,11 @@ private:
 		u32 bp = 0;
 		u32 z_draws = 0;
 		std::vector<GSVector4i> hud;
+		// RealScale only: the depth buffer it draws with, and the buffers it was copied into whole.
+		u32 ds_bp = ~0u;
+		u32 ds_psm = 0;
+		std::array<u32, 8> shown_bp{};
+		u32 shown = 0;
 	};
 	struct PsxrDepthKept
 	{
@@ -640,6 +645,16 @@ private:
 	const PsxrDepthKept* PsxrDepthFind(u32 bp) const;
 	void PsxrDepthNoteDraw(GSTextureCache::Target* rt, GSTextureCache::Target* ds, GSTextureCache::Source* src);
 	void PsxrDepthRelease();
+	/// Copies `ds` as the depth of the frame `best` holds.
+	void PsxrDepthKeep(GSTextureCache::Target* ds, const PsxrDepthTarget& best);
+	/// RealScale: keeps the depth of the target with the most 3D, before a clear or at the vsync.
+	/// The rest of this frame's notes go only at a clear.
+	bool PsxrDepthKeepBest(const char* when);
+	/// RealScale: a constant write is about to clear something: the depth buffer, maybe.
+	void PsxrDepthBeforeClear();
+	bool PsxrDepthLogging() const; ///< PSXR_DEPTH_LOG=1 (development): a few vsyncs of it
+	u32 m_psxr_since_clear = ~0u;  ///< vsyncs since a clear kept a depth
+	u32 m_psxr_real_vsyncs = 0;    ///< vsyncs since RealScale began
 	GSStereoProjection::Tracker m_stereo_projection;
 	GSStereoShadow::Tracker m_stereo_shadow;
 	bool m_stereo_inverted_shadow_draw = false;

@@ -338,6 +338,34 @@ void GSRendererHW::VSync(u32 field, bool registers_written, bool idle_frame)
 			k = {};
 		}
 	}
+	// PSXR depth: a game whose clear isn't seen (or draws its picture right up to the vsync): the
+	// depth as it is now, under the target drawn. An unfinished frame's is replaced by the next.
+	if (GSPsxrDepth::RealScale())
+	{
+		m_psxr_real_vsyncs++;
+		if (m_psxr_since_clear != ~0u)
+			m_psxr_since_clear++;
+		if (!idle_frame && m_psxr_since_clear > 10)
+		{
+			PsxrDepthKeepBest("vsync");
+			m_psxr_targets.clear();
+		}
+		if (PsxrDepthLogging())
+		{
+			for (int i = 0; i < 2; i++)
+				Console.WriteLnFmt("PSXR depth: vsync {}: circuit {} {} shows {:x}", m_psxr_real_vsyncs, i,
+					PCRTCDisplays.PCRTCDisplays[i].enabled ? "on" : "off", PCRTCDisplays.PCRTCDisplays[i].Block());
+			for (const PsxrDepthKept& k : m_psxr_kept)
+				if (k.depth)
+					Console.WriteLnFmt("PSXR depth:   kept for {:x} ({} copies, first {:x}), {} vsyncs old", k.rt_bp, k.shown, k.shown_bp[0], k.age);
+		}
+	}
+	else if (m_psxr_real_vsyncs)
+	{
+		m_psxr_real_vsyncs = 0;
+		m_psxr_since_clear = ~0u;
+		PsxrDepthRelease();
+	}
 	GSRenderer::VSync(field, registers_written, idle_frame);
 	if ((GSConfig.StereoProjectionDepth || GSPsxrEyes::Active()) && GSConfig.GetStereoRenderMode() != GSStereoMode::Off && !idle_frame)
 		m_stereo_projection.EndFrame();
@@ -369,6 +397,105 @@ const GSRendererHW::PsxrDepthKept* GSRendererHW::PsxrDepthFind(u32 bp) const
 	return found;
 }
 
+void GSRendererHW::PsxrDepthKeep(GSTextureCache::Target* ds, const PsxrDepthTarget& best)
+{
+	// The oldest (or empty) slot takes it.
+	PsxrDepthKept* slot = &m_psxr_kept[0];
+	for (PsxrDepthKept& k : m_psxr_kept)
+	{
+		if (GSPsxrDepth::RealScale() && k.depth && k.rt_bp == best.bp)
+		{
+			slot = &k; // the target's own again: the other buffer's stays
+			break;
+		}
+		if (!k.depth || (slot->depth && k.age > slot->age))
+			slot = &k;
+		if (!k.depth && !GSPsxrDepth::RealScale())
+			break;
+	}
+	PsxrDepthKept& kept = *slot;
+	GSTexture* const dtex = ds->m_texture;
+	GSTexture* copy = kept.depth;
+	if (!copy || copy->GetWidth() != dtex->GetWidth() || copy->GetHeight() != dtex->GetHeight())
+	{
+		if (copy)
+			g_gs_device->Recycle(copy);
+		kept.depth = nullptr;
+		copy = g_gs_device->CreateRenderTarget(dtex->GetWidth(), dtex->GetHeight(), GSTexture::Format::DepthColor, false);
+	}
+	if (copy)
+	{
+		// The renderer may have turned this clear into a pending one already (Budokai
+		// Tenkaichi 3): the frame's depth is still in the texture until it runs.
+		const bool pending_clear = dtex->GetState() == GSTexture::State::Cleared;
+		const float clear_depth = dtex->GetClearDepth();
+		if (pending_clear)
+			dtex->SetState(GSTexture::State::Dirty);
+		g_gs_device->StretchRect(dtex, copy, ShaderConvert::DEPTH_COPY, Filter::Nearest);
+		if (pending_clear)
+			dtex->SetClearDepth(clear_depth);
+		kept.depth = copy;
+		kept.rt_bp = best.bp;
+		kept.shown = best.shown;
+		kept.shown_bp = best.shown_bp;
+		kept.rt_px_to_depth_uv = GSVector2(ds->m_scale / static_cast<float>(dtex->GetWidth()),
+			ds->m_scale / static_cast<float>(dtex->GetHeight()));
+		kept.scale = GSPsxrDepth::ScaleForBits(32 - 8 * GSLocalMemory::m_psm[ds->m_TEX0.PSM].fmt);
+		kept.hud = best.hud;
+		kept.age = 0;
+		kept.open = true;
+	}
+}
+
+bool GSRendererHW::PsxrDepthLogging() const
+{
+	static const bool s_log = std::getenv("PSXR_DEPTH_LOG") != nullptr;
+	return s_log && m_psxr_real_vsyncs >= 60 && m_psxr_real_vsyncs < 66;
+}
+
+bool GSRendererHW::PsxrDepthKeepBest(const char* when)
+{
+	const PsxrDepthTarget* best = nullptr;
+	for (const PsxrDepthTarget& t : m_psxr_targets)
+	{
+		if (PsxrDepthLogging())
+			Console.WriteLnFmt("PSXR depth: {}: target {:x} depth {:x} ({:x}), {} 3D draws, copied to {}", when, t.bp, t.ds_bp, t.ds_psm, t.z_draws, t.shown);
+		if (!best || t.z_draws > best->z_draws)
+			best = &t;
+	}
+	if (!best || best->z_draws < 8 || best->ds_bp == ~0u)
+		return false;
+	GSTextureCache::Target* ds = g_texture_cache->GetTargetWithSharedBits(best->ds_bp, best->ds_psm);
+	if (!ds || !ds->m_texture || ds->m_TEX0.TBP0 != best->ds_bp)
+		return false;
+	PsxrDepthKeep(ds, *best);
+	return true;
+}
+
+void GSRendererHW::PsxrDepthBeforeClear()
+{
+	const u32 frame = m_cached_ctx.FRAME.Block();
+	const u32 z = m_cached_ctx.ZBUF.Block();
+	const bool z_write = m_cached_ctx.DepthWrite();
+	if (PsxrDepthLogging())
+		Console.WriteLnFmt("PSXR depth: clear: frame {:x} mask {:08x}, depth {:x}{}, {}x{} at {},{}", frame, m_cached_ctx.FRAME.FBMSK, z,
+			z_write ? "" : " (not written)", m_r.width(), m_r.height(), m_r.x, m_r.y);
+	// Some of it, not a small box: a column of a clear made of columns counts, the first keeps it all.
+	if (m_r.height() < 200)
+		return;
+	for (const PsxrDepthTarget& t : m_psxr_targets)
+	{
+		// The depth buffer written as depth, or as colour (both halves of a clear, one of each).
+		if (t.z_draws >= 8 && ((z_write && z == t.ds_bp) || frame == t.ds_bp))
+		{
+			if (PsxrDepthKeepBest("clear"))
+				m_psxr_since_clear = 0;
+			m_psxr_targets.clear();
+			return;
+		}
+	}
+}
+
 // PSXR depth: called for every draw while psxr_depth is on, before it is drawn (GSPsxrDepth.h).
 // A full-target, constant-Z, always-passing Z write with Z on is the depth buffer's clear: the
 // frame before it is done, so its depth is copied and tagged with the target that took the most
@@ -387,7 +514,24 @@ void GSRendererHW::PsxrDepthNoteDraw(GSTextureCache::Target* rt, GSTextureCache:
 	const bool z_write = z_on && !m_cached_ctx.ZBUF.ZMSK;
 	const u32 ztst = m_cached_ctx.TEST.ZTST;
 
-	if (z_write && ztst == ZTST_ALWAYS && full && m_vt.m_eq.z)
+	const bool real = GSPsxrDepth::RealScale();
+	if (real && src && src->m_from_target && full)
+	{
+		// The frame being drawn, copied whole before its depth is kept.
+		for (PsxrDepthTarget& t : m_psxr_targets)
+		{
+			if (t.bp == src->m_from_target->m_TEX0.TBP0 && rt->m_TEX0.TBP0 != t.bp && t.z_draws > 0)
+			{
+				if (PsxrDepthLogging())
+					Console.WriteLnFmt("PSXR depth: {:x} copied into {:x}", t.bp, static_cast<u32>(rt->m_TEX0.TBP0));
+				if (t.shown < t.shown_bp.size())
+					t.shown_bp[t.shown++] = rt->m_TEX0.TBP0;
+				return;
+			}
+		}
+	}
+
+	if (!real && z_write && ztst == ZTST_ALWAYS && full && m_vt.m_eq.z)
 	{
 		// The clear. Keep the frame before it, if it drew 3D with this depth buffer.
 		const PsxrDepthTarget* best = nullptr;
@@ -401,46 +545,7 @@ void GSRendererHW::PsxrDepthNoteDraw(GSTextureCache::Target* rt, GSTextureCache:
 		}
 		if (best && best->z_draws > 0)
 		{
-			// The oldest (or empty) slot takes it.
-			PsxrDepthKept* slot = &m_psxr_kept[0];
-			for (PsxrDepthKept& k : m_psxr_kept)
-			{
-				if (!k.depth || k.age > slot->age)
-					slot = &k;
-				if (!k.depth)
-					break;
-			}
-			PsxrDepthKept& kept = *slot;
-			GSTexture* const dtex = ds->m_texture;
-			GSTexture* copy = kept.depth;
-			if (!copy || copy->GetWidth() != dtex->GetWidth() || copy->GetHeight() != dtex->GetHeight())
-			{
-				if (copy)
-					g_gs_device->Recycle(copy);
-				kept.depth = nullptr;
-				copy = g_gs_device->CreateRenderTarget(dtex->GetWidth(), dtex->GetHeight(), GSTexture::Format::DepthColor, false);
-			}
-			if (copy)
-			{
-				// The renderer may have turned this clear into a pending one already (Budokai
-				// Tenkaichi 3): the frame's depth is still in the texture until it runs.
-				const bool pending_clear = dtex->GetState() == GSTexture::State::Cleared;
-				const float clear_depth = dtex->GetClearDepth();
-				if (pending_clear)
-					dtex->SetState(GSTexture::State::Dirty);
-				g_gs_device->StretchRect(dtex, copy, ShaderConvert::DEPTH_COPY, Filter::Nearest);
-				if (pending_clear)
-					dtex->SetClearDepth(clear_depth);
-				kept.depth = copy;
-				kept.rt_bp = best->bp;
-				kept.shown = 0;
-				kept.rt_px_to_depth_uv = GSVector2(ds->m_scale / static_cast<float>(dtex->GetWidth()),
-					ds->m_scale / static_cast<float>(dtex->GetHeight()));
-				kept.scale = GSPsxrDepth::ScaleForBits(32 - 8 * GSLocalMemory::m_psm[ds->m_TEX0.PSM].fmt);
-				kept.hud = best->hud;
-				kept.age = 0;
-				kept.open = true;
-			}
+			PsxrDepthKeep(ds, *best);
 		}
 		m_psxr_targets.clear();
 		m_psxr_ds_bp = ds->m_TEX0.TBP0;
@@ -468,10 +573,13 @@ void GSRendererHW::PsxrDepthNoteDraw(GSTextureCache::Target* rt, GSTextureCache:
 	const bool flat = (!z_on || ztst == ZTST_ALWAYS) && !(src && src->m_from_target);
 	if (!scene && (!flat || full))
 		return;
-	if (scene && m_psxr_ds_bp == ~0u)
-		m_psxr_ds_bp = ds->m_TEX0.TBP0;
-	if (scene && ds->m_TEX0.TBP0 != m_psxr_ds_bp)
-		return;
+	if (!real)
+	{
+		if (scene && m_psxr_ds_bp == ~0u)
+			m_psxr_ds_bp = ds->m_TEX0.TBP0;
+		if (scene && ds->m_TEX0.TBP0 != m_psxr_ds_bp)
+			return;
+	}
 	PsxrDepthTarget* t = nullptr;
 	for (PsxrDepthTarget& e : m_psxr_targets)
 	{
@@ -487,7 +595,11 @@ void GSRendererHW::PsxrDepthNoteDraw(GSTextureCache::Target* rt, GSTextureCache:
 	}
 	// HUD only over a target's 3D: a 2D backdrop drawn before it is not.
 	if (scene)
+	{
 		t->z_draws++;
+		t->ds_bp = ds->m_TEX0.TBP0;
+		t->ds_psm = ds->m_TEX0.PSM;
+	}
 	else if (t->z_draws > 0 && t->hud.size() < GSPsxrDepth::kMaxHudRects && !GSPsxrDepth::RealScale())
 		t->hud.push_back(m_r);
 
@@ -5006,6 +5118,8 @@ void GSRendererHW::Draw()
 
 	// We want to fix up the context if we're doing a double half clear, regardless of whether we do the CPU fill.
 	const ClearType is_possible_mem_clear = IsConstantDirectWriteMemClear();
+	if (GSPsxrDepth::RealScale() && is_possible_mem_clear)
+		PsxrDepthBeforeClear(); // PSXR depth
 	if (!GSConfig.UserHacks_DisableSafeFeatures && is_possible_mem_clear)
 	{
 		if (!DetectStripedDoubleClear(no_rt, no_ds))
