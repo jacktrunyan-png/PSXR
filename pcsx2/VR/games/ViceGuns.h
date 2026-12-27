@@ -277,13 +277,13 @@ namespace VR::GameDriver::Games::Guns
 		int tight;   ///< how small the lamps' spots on it are: 2 to this power
 	};
 	inline constexpr Look kLooks[kMats] = {
-		{{0.150f, 0.158f, 0.185f}, 0.20f, 0.50f, 4}, // blued
+		{{0.112f, 0.117f, 0.129f}, 0.21f, 0.55f, 4}, // blued
 		{{0.300f, 0.305f, 0.315f}, 0.20f, 0.45f, 4}, // steel
 		{{0.520f, 0.525f, 0.530f}, 0.45f, 0.50f, 5}, // bright
 		{{0.225f, 0.228f, 0.235f}, 0.09f, 0.30f, 2}, // matte
 		{{0.155f, 0.155f, 0.160f}, 0.08f, 0.34f, 3}, // polymer
-		{{0.470f, 0.255f, 0.125f}, 0.09f, 0.40f, 4}, // wood
-		{{0.300f, 0.150f, 0.075f}, 0.09f, 0.40f, 4}, // darker wood
+		{{0.340f, 0.182f, 0.096f}, 0.11f, 0.42f, 4}, // wood
+		{{0.220f, 0.115f, 0.064f}, 0.11f, 0.42f, 4}, // darker wood
 		{{0.080f, 0.080f, 0.082f}, 0.02f, 0.12f, 2}, // rubber
 		{{0.330f, 0.350f, 0.215f}, 0.05f, 0.25f, 3}, // olive
 		{{0.720f, 0.530f, 0.220f}, 0.35f, 0.40f, 5}, // brass
