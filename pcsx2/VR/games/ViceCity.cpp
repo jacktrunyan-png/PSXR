@@ -528,6 +528,8 @@ namespace VR::GameDriver::Games
 				else if (k == "poke") // address (hex digits as decimal are awkward: high and low halves), value
 					Put<uint32_t>((static_cast<uint32_t>(d.v[0]) << 16) + static_cast<uint32_t>(d.v[1]),
 						(static_cast<uint32_t>(d.v[2]) << 16) + static_cast<uint32_t>(d.v[3]));
+				else if (k == "gpf") // the game's small number so far below gp
+					Put<float>(g.gp - static_cast<uint32_t>(d.v[0]), d.v[1]);
 				else if (k == "pokef")
 					Put<float>((static_cast<uint32_t>(d.v[0]) << 16) + static_cast<uint32_t>(d.v[1]), d.v[2]);
 			}
@@ -1868,6 +1870,15 @@ namespace VR::GameDriver::Games
 			{
 				Dashboard(ped);
 				s_car_speed.store(Length(Get<V3>(g.car + 0x6C)) * 50.0f, std::memory_order_relaxed);
+				if (s_dev_trace)
+				{
+					static uint32_t s_ticks = 0;
+					if (++s_ticks % 30 == 0)
+					{
+						const V3 at = Get<V3>(g.car + 0x30);
+						Log("DRIVE %u clock %u at %.1f %.1f %.1f speed %.2f step %.3f", s_ticks, Get<uint32_t>(g.gp - 0x101C), at.x, at.y, at.z, Length(Get<V3>(g.car + 0x6C)) * 50.0f, Get<float>(g.gp - 0x100C));
+					}
+				}
 			}
 
 			float stick = g.in.hands_valid && g.in.hand[1].active ? g.in.hand[1].stick[0] : 0.0f;
@@ -2340,6 +2351,9 @@ namespace VR::GameDriver::Games
 			}
 			if (std::any_of(s_dev.begin(), s_dev.end(), [](const DevLine& d) { return d.key == "want"; }))
 				ok = ok && host->hook(0x002ED800, 0x27BDFFA0, kWanted);
+			// The game waits for two of the screen's 60 ticks before each picture. One is enough if there is the time.
+			if (Setting("sixty", 0) != 0)
+				ok = ok && host->code(0x00277B8C, 0x28420002, 0x28420001);
 			// Water and blood on the glass of a camera: these are eyes.
 			if (Setting("lens_drops", 0) == 0)
 				for (const uint32_t pc : {0x002CAA10u, 0x002CAA2Cu, 0x002CABA4u, 0x002CABC4u})
