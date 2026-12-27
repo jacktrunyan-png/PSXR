@@ -20,6 +20,7 @@ struct Switch {
 
 // Grand Theft Auto: Vice City (pcsx2/VR/games/ViceCity.cpp reads them).
 constexpr Switch kViceCity[] = {
+    {"sixty", "60 Pictures a Second", "Smoother; a crowded street may stutter. Off: the game's own 30", false},
     {"melee", "Punch and Swing for Real", "Your fists and what you hold hit what they touch", true},
     {"throwing", "Throw by Hand", "Hold the trigger, swing, let go", true},
     {"holsters", "Holsters on Your Body", "Grip at your hips, belt or over a shoulder", true},

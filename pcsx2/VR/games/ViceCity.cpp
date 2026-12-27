@@ -201,6 +201,7 @@ namespace VR::GameDriver::Games
 			kDrawCar, // the people in a car are drawn, and its body is about to be
 			kCityDrawn, // houses, cars and people are drawn; water, glass and lights come next
 			kLampPanel, // a bright panel over a car's lamp, (place, up, the car, ...)
+			kTicksReset, // the count of the screen's ticks starts again: at two of them the next picture may go up
 			kStation, // the game counts a press of the radio's button
 			kFlatPiece, // corners and triangles straight on the screen: the display's pieces, among others
 		};
@@ -365,6 +366,7 @@ namespace VR::GameDriver::Games
 			bool cabin = true;     // PSXR's own inside for a car
 			bool guns = false, throwing = true, melee = true, pockets = true, drive_by = true, wheel = true, lean = true, radio = true;
 			float near_plane = 0.08f;
+			bool sixty = false; // pictures a second, not the game's 30 (VMManager gives it the faster processor it takes)
 			bool near_display = true; // map, money and the rest nearer the middle of his view
 			bool dot = true;       // on who'd be hit
 			bool turn_body = true;
@@ -2308,6 +2310,7 @@ namespace VR::GameDriver::Games
 			s_set.lean = on("bike_lean", true);
 			s_set.radio = on("touch_radio", true);
 			s_set.near_display = on("near_display", true);
+			s_set.sixty = on("sixty", false);
 			s_set.near_plane = std::clamp(Setting("near_plane", 0.08f), 0.02f, 0.9f);
 			s_set.dot = on("aim_dot", true);
 			s_set.turn_body = on("turn_body", true);
@@ -2339,7 +2342,7 @@ namespace VR::GameDriver::Games
 			     host->hook(0x00277A8C, 0x0C09DCB0, kHudStart) && host->hook(0x00277A94, 0x3C01005C, kHudEnd) &&
 			     host->hook(0x00350690, 0x08077680, kDrawActor) && host->hook(0x00277320, 0x0C092B74, kWideBars) &&
 			     host->hook(0x003BC064, 0x8F83FA2C, kShown) && host->hook(kCarBody, 0x8F39003C, kDrawCar) && host->hook(0x00277A18, 0x0C0B880C, kCityDrawn) && host->hook(0x00337970, 0xC4820000, kLampPanel) &&
-			     host->hook(0x0030ACB0, 0x24630001, kStation) && host->hook(0x003A5D80, 0x3C030045, kFlatPiece) && host->hook(0x003A5DA8, 0x3C030045, kFlatPiece);
+			     host->hook(0x0030ACB0, 0x24630001, kStation) && host->hook(0x00277BAC, 0x3C04004C, kTicksReset) && host->hook(0x003A5D80, 0x3C030045, kFlatPiece) && host->hook(0x003A5DA8, 0x3C030045, kFlatPiece);
 			// Crossing to the other island: no loading picture and no wait; the game goes on, and the buildings come in as they
 			// are read. Only the ground he is about to stand on is still waited for, and that alone.
 			if (Setting("island_stop", 0) == 0)
@@ -2351,9 +2354,6 @@ namespace VR::GameDriver::Games
 			}
 			if (std::any_of(s_dev.begin(), s_dev.end(), [](const DevLine& d) { return d.key == "want"; }))
 				ok = ok && host->hook(0x002ED800, 0x27BDFFA0, kWanted);
-			// The game waits for two of the screen's 60 ticks before each picture. One is enough if there is the time.
-			if (Setting("sixty", 0) != 0)
-				ok = ok && host->code(0x00277B8C, 0x28420002, 0x28420001);
 			// Water and blood on the glass of a camera: these are eyes.
 			if (Setting("lens_drops", 0) == 0)
 				for (const uint32_t pc : {0x002CAA10u, 0x002CAA2Cu, 0x002CABA4u, 0x002CABC4u})
@@ -2565,6 +2565,10 @@ namespace VR::GameDriver::Games
 				case kWideBars:
 					if (g.scene == Scene::Cut) // no black bars across the eyes
 						r.jump = r.pc + 8;
+					break;
+				case kTicksReset: // one tick is enough for 60 pictures a second; the game goes by its own clock
+					if (s_set.sixty)
+						Put(g.gp - 0x12E4, Get<uint32_t>(g.gp - 0x12E4) + 1);
 					break;
 				case kStation:
 					// It only knows the next one, of ten in a ring with silence: nine on is one back.

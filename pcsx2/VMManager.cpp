@@ -873,10 +873,13 @@ void VMManager::ReloadInputBindings(bool force)
 	LoadInputBindings(*si, lock);
 }
 
+static bool s_roomier_sixty = false; // as last loaded: the settings are locked where it's needed
+
 void VMManager::LoadCoreSettings(SettingsInterface& si)
 {
 	SettingsLoadWrapper slw(si);
 	EmuConfig.LoadSave(slw);
+	s_roomier_sixty = si.GetDoubleValue("ViceCity", "sixty", 0.0) != 0.0; // PSXR
 
 	// A game file's UserHackOverrides replaces the base mask outright, and the
 	// player's global claims still stand here.
@@ -977,8 +980,9 @@ void VMManager::ApplyRoomierGameSettings()
 		EmuConfig.Cpu.ExtraMemory = true;
 		// A full street seen from the first person is a little more than the PS2 could do in time: 26 pictures a second in
 		// place of 30. A processor a third faster has it at 30, at next to no cost here. Another choice of the player's stays.
+		// 60 pictures a second (a switch of the driver's) take one faster still, 1.8 times.
 		if (EmuConfig.Speedhacks.EECycleRate == 0)
-			EmuConfig.Speedhacks.EECycleRate = 1;
+			EmuConfig.Speedhacks.EECycleRate = s_roomier_sixty ? 2 : 1;
 	}
 }
 
@@ -4586,7 +4590,7 @@ void VMManager::WarnAboutUnsafeSettings()
 
 	if (EmuConfig.Speedhacks.fastCDVD)
 		append(ICON_FA_COMPACT_DISC, TRANSLATE_SV("VMManager", "Fast CDVD is enabled, this may break games."));
-	if ((EmuConfig.Speedhacks.EECycleRate != 0 && !(IsRoomierGame() && EmuConfig.Speedhacks.EECycleRate == 1)) || EmuConfig.Speedhacks.EECycleSkip != 0)
+	if ((EmuConfig.Speedhacks.EECycleRate != 0 && !(IsRoomierGame() && EmuConfig.Speedhacks.EECycleRate > 0)) || EmuConfig.Speedhacks.EECycleSkip != 0)
 	{
 		append(ICON_FA_GAUGE_SIMPLE_HIGH,
 			TRANSLATE_SV("VMManager", "Cycle rate/skip is not at default, this may crash or make games run too slow."));
