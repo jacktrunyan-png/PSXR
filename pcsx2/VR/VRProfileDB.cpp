@@ -684,6 +684,26 @@ namespace
 				return fmt::format("frameAge is not 0 to {}", VR::ProfileDB::CameraDirectLook::kMaxFrameAge);
 			dl.frame_age = age.value();
 		}
+		if (dnode.has_child("hudShow"))
+		{
+			const ryml::ConstNodeRef show = dnode["hudShow"];
+			const auto word = [&](const char* key) -> std::optional<u32> {
+				const ryml::csubstr k = ryml::to_csubstr(key);
+				if (!show.is_map() || !show.has_child(k))
+					return std::nullopt;
+				std::string_view v = nodeVal(show[k]);
+				if (!v.starts_with("0x") && !v.starts_with("0X"))
+					return std::nullopt;
+				return StringUtil::FromChars<u32>(v.substr(2), 16);
+			};
+			const std::optional<u32> address = word("address"), expect = word("expect"), value = word("value");
+			if (!address.has_value() || !expect.has_value() || !value.has_value() || (address.value() & 3) != 0 ||
+				address.value() < 0x00100000 || address.value() >= 0x02000000 || expect.value() == value.value())
+				return "hudShow needs an address, expect and value in hex";
+			dl.show_address = address.value();
+			dl.show_expect = expect.value();
+			dl.show_value = value.value();
+		}
 		if (dnode.has_child("hudStay"))
 		{
 			const ryml::ConstNodeRef box = dnode["hudStay"];

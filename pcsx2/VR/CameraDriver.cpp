@@ -940,6 +940,8 @@ namespace VR::CameraDriver
 		u64 s_look_from_vsync = 0, s_look_from_turns = 0;
 		float s_look_yaw_min = 0.0f, s_look_yaw_max = 0.0f;
 		float s_look_pitch_min = 0.0f, s_look_pitch_max = 0.0f;
+		ProfileDB::CameraDirectLook s_look_show; // whose hudShow may be in the game's code
+		bool s_look_hud_said = false;
 		constexpr u64 kLookQuietVsyncs = 2; // PenguinScreen2's projection maxAge for a hook
 		constexpr float kLensMargin = 1.05f; // a little past the view's edge, for the turn since the picture was drawn
 
@@ -969,6 +971,10 @@ namespace VR::CameraDriver
 		{
 			LookLeft();
 			ReleaseLens(restore);
+			if (EEMemoryInterface ee; restore)
+				ShowHud(s_look_show, false, ee);
+			s_look_show = {};
+			s_look_hud_said = false;
 			s_lens_hold.Forget();
 			s_look_retry_vsync = 0;
 			s_look_refused = nullptr;
@@ -1072,6 +1078,12 @@ namespace VR::CameraDriver
 			else
 				LookLeft();
 			StoreTake(live ? take : Take{});
+			if (EEMemoryInterface ee; ShowHud(dl, live, ee) && !s_look_hud_said)
+			{
+				s_look_hud_said = true;
+				Console.WriteLn("(VR) directLook: the game's own HUD part is shown in the look camera (hudShow).");
+			}
+			s_look_show = dl;
 
 			const LookAngles look = PlanLook(dl, e.yaw, e.pitch);
 			ExecHook::SetHead({look.yaw_rad, look.pitch_rad, pose.serial, true});
@@ -1377,12 +1389,24 @@ namespace VR::CameraDriver
 	{
 		EEMemoryInterface ee;
 		s_lens_hold.BeforeSave(ee);
+		ShowHud(s_look_show, false, ee); // the next vsync shows it again
 	}
 
 	void AfterStateSave()
 	{
 		EEMemoryInterface ee;
 		s_lens_hold.AfterSave(ee);
+	}
+
+	bool ShowHud(const ProfileDB::CameraDirectLook& dl, bool on, MemoryInterface& mem)
+	{
+		if (!dl.show_address)
+			return false;
+		bool ok = false;
+		const u32 now = mem.Read32(dl.show_address, &ok);
+		if (!ok || now != (on ? dl.show_expect : dl.show_value))
+			return false;
+		return mem.Write32(dl.show_address, on ? dl.show_value : dl.show_expect);
 	}
 
 	LookAngles PlanLook(const ProfileDB::CameraDirectLook& dl, float head_yaw_rad, float head_pitch_rad)

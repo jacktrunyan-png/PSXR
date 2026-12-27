@@ -204,6 +204,26 @@ TEST_F(DirectLookProfile, HeadLooksAllAroundWithinTheLimits)
 	EXPECT_EQ(CameraDriver::PlanLook(dl, std::nanf(""), 0.0f).yaw_rad, 0.0f);
 }
 
+TEST_F(DirectLookProfile, ScoreBugIsShownInFirstPersonOnly)
+{
+	const ProfileDB::CameraDirectLook& dl = Nfl().direct_look.value();
+	ASSERT_EQ(dl.show_address, 0x0030BA90u);
+	FakeRam ram;
+	ram.words[dl.show_address] = 0x10400130;
+	EXPECT_FALSE(CameraDriver::ShowHud(dl, false, ram));
+	EXPECT_TRUE(CameraDriver::ShowHud(dl, true, ram));
+	EXPECT_EQ(ram.words[dl.show_address], 0u);
+	EXPECT_FALSE(CameraDriver::ShowHud(dl, true, ram)); // once, not each vsync
+	EXPECT_TRUE(CameraDriver::ShowHud(dl, false, ram));
+	EXPECT_EQ(ram.words[dl.show_address], 0x10400130u);
+	// Other code there: left alone.
+	ram.words[dl.show_address] = 0x27BD0010;
+	EXPECT_FALSE(CameraDriver::ShowHud(dl, true, ram));
+	EXPECT_FALSE(CameraDriver::ShowHud(dl, false, ram));
+	EXPECT_EQ(ram.words[dl.show_address], 0x27BD0010u);
+	EXPECT_FALSE(CameraDriver::ShowHud({}, true, ram));
+}
+
 TEST_F(DirectLookProfile, LensIsHeldInFirstPersonAndHandedBack)
 {
 	const ProfileDB::LensLever& lever = Nfl().lens_lever.value();

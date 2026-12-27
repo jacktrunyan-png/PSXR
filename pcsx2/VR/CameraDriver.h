@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "common/MemoryInterface.h"
 #include "common/Pcsx2Types.h"
 
 #include <string>
@@ -105,6 +106,9 @@ namespace VR::CameraDriver
 		float yaw_rad = 0.0f;
 		float pitch_rad = 0.0f;
 	};
+	/// The profile's `hudShow`: its word in the game's code while the look camera is on, the game's own otherwise.
+	/// Only ever one of the two over the other. True: written.
+	bool ShowHud(const ProfileDB::CameraDirectLook& dl, bool on, MemoryInterface& mem);
 	LookAngles PlanLook(const ProfileDB::CameraDirectLook& dl, float head_yaw_rad, float head_pitch_rad);
 
 	void HeadEulerYXZ(const float q[4], float out[3]);
