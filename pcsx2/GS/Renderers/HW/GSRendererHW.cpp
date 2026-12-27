@@ -13930,14 +13930,18 @@ __ri void GSRendererHW::DrawPrims(GSTextureCache::Target* rt, GSTextureCache::Ta
 	if (!m_channel_shuffle_width)
 	{
 		m_draw_color_dispatch_accepted = rt && m_conf.rt == rt->m_texture && m_conf.colormask.wrgba != 0;
-		// PSXR HUD Spacing in one picture for both eyes: what the stereo path below takes for the HUD by its shape.
+		// PSXR HUD Spacing in one picture for both eyes: flat, over the world, in the world's own target. A sheet the
+		// game puts its crowd together in (NFL 2K5) is another target, and light added on top is the sun's flare.
 		const GSVector4i& hud_screen = m_context->scissor.in;
-		const bool hud_flat = hud_moves && !psxr_eyes &&
-		                      (hud_model || (m_vt.m_eq.z && (PRIM->FST || m_vt.m_eq.q || !PRIM->TME) && !m_cached_ctx.DepthRead() &&
-		                                       (PRIM->TME || PRIM->ABE) &&
-		                                       !(m_r.width() * 10 >= hud_screen.width() * 9 && m_r.height() * 2 >= hud_screen.height())));
+		const GIFRegALPHA& hud_blend = m_context->ALPHA;
+		const bool hud_light = PRIM->ABE && hud_blend.A == 0 && hud_blend.B == 2 && hud_blend.D == 1;
+		const bool hud_flat = hud_moves && !psxr_eyes && !hud_model && m_cached_ctx.FRAME.Block() == m_world_fbp && !hud_light &&
+		                      m_vt.m_eq.z && (PRIM->FST || m_vt.m_eq.q || !PRIM->TME) && !m_cached_ctx.DepthRead() &&
+		                      (PRIM->TME || PRIM->ABE) &&
+		                      !(m_r.width() * 10 >= hud_screen.width() * 9 && m_r.height() * 2 >= hud_screen.height());
 		if (hud_moves && !psxr_eyes && m_hud_log == 1) [[unlikely]]
-			Console.WriteLnFmt("(VR)   {} hud {} model {}, one picture", s_n, hud_flat, hud_model);
+			Console.WriteLnFmt("(VR)   {} hud {} model {} blend {}{}{}{}, one picture", s_n, hud_flat, hud_model,
+				static_cast<u32>(hud_blend.A), static_cast<u32>(hud_blend.B), static_cast<u32>(hud_blend.C), static_cast<u32>(hud_blend.D));
 		// A draw whose state came from the table hands the device that entry's cache with it.
 		// The table caches logical derivation only. Stereo must still run the
 		// per-draw depth policy and expand the atlas before device submission;
