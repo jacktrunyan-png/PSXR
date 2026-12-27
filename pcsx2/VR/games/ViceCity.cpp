@@ -1387,6 +1387,8 @@ namespace VR::GameDriver::Games
 		};
 		Pocket PocketAt(V3 p)
 		{
+			if (std::abs(p.x) < (p.z > -0.45f ? 0.2f : 0.11f) && p.y > 0.0f && p.y < 0.25f && p.z > -0.6f && p.z < -0.24f)
+				return kBelt;
 			if (p.z < -0.45f && p.z > -1.0f)
 			{
 				if (p.x > 0.02f && p.x < 0.5f && p.y > -0.12f && p.y < 0.2f)
@@ -1398,8 +1400,6 @@ namespace VR::GameDriver::Games
 			}
 			if (p.z > -0.3f && p.z < 0.3f && p.y < 0.03f && p.y > -0.5f)
 				return p.x > 0 ? kRightShoulder : kLeftShoulder;
-			if (std::abs(p.x) < 0.2f && p.y > 0.0f && p.y < 0.22f && p.z > -0.45f && p.z < -0.25f)
-				return kBelt;
 			return kNowhere;
 		}
 		/// The slots a pocket holds, in the order it gives them.
