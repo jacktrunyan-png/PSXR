@@ -4587,7 +4587,7 @@ void GSRendererHW::Draw()
 
 	if (GSConfig.GetStereoRenderMode() != GSStereoMode::Off)
 		WidenStereoPieceCopy();
-	if ((m_hud_scale.x != 1.0f || m_hud_scale.y != 1.0f) && GSPsxrEyes::Active() && GSConfig.GetStereoRenderMode() != GSStereoMode::Off)
+	if ((m_hud_scale.x != 1.0f || m_hud_scale.y != 1.0f) && GSPsxrEyes::Active())
 		MoveViewCopy();
 
 	if (IsBadFrame())
@@ -13811,21 +13811,22 @@ __ri void GSRendererHW::DrawPrims(GSTextureCache::Target* rt, GSTextureCache::Ta
 
 	m_conf.scissor = (date_options.enabled && !date_options.barrier) ? m_conf.drawarea : scissor;
 
-	const bool psxr_eyes = GSPsxrEyes::Active() && GSConfig.GetStereoRenderMode() != GSStereoMode::Off; // PSXR Immersive
+	const bool psxr_head = GSPsxrEyes::Active(); // PSXR Immersive, in one picture for both eyes too
+	const bool psxr_eyes = psxr_head && GSConfig.GetStereoRenderMode() != GSStereoMode::Off;
 	// PSXR HUD Spacing: asked of the game's own vertices, before SetupIA makes others of them.
-	if (psxr_eyes && m_vt.m_primclass == GS_TRIANGLE_CLASS && !m_vt.m_eq.z && m_cached_ctx.DepthRead() &&
+	if (psxr_head && m_vt.m_primclass == GS_TRIANGLE_CLASS && !m_vt.m_eq.z && m_cached_ctx.DepthRead() &&
 		m_context->scissor.in.width() * m_context->scissor.in.height() > m_world_view.width() * m_world_view.height())
 	{
 		m_world_view = m_context->scissor.in;
 		m_world_fbp = m_cached_ctx.FRAME.Block();
 	}
-	const GSVector4i world_view = psxr_eyes ? GetWorldView() : GSVector4i::zero();
+	const GSVector4i world_view = psxr_head ? GetWorldView() : GSVector4i::zero();
 	// A model of the HUD's (DQ8's compass, its ring and needle): a mesh put over the world with no depth test, once
 	// the world is there (m_world_view is this picture's). What a game draws so before it is its sky.
-	const bool hud_model = psxr_eyes && m_vt.m_primclass == GS_TRIANGLE_CLASS && !m_vt.m_eq.z && PRIM->TME && !PRIM->FST &&
+	const bool hud_model = psxr_head && m_vt.m_primclass == GS_TRIANGLE_CLASS && !m_vt.m_eq.z && PRIM->TME && !PRIM->FST &&
 	                       !m_cached_ctx.DepthRead() && !m_channel_shuffle && !m_texture_shuffle && !(tex && tex->m_from_target) &&
 	                       !m_world_view.rempty() && m_cached_ctx.FRAME.Block() == m_world_fbp && !CoversView(m_world_view);
-	const bool hud_moves = psxr_eyes && (m_hud_scale.x != 1.0f || m_hud_scale.y != 1.0f) && !world_view.rempty() &&
+	const bool hud_moves = psxr_head && (m_hud_scale.x != 1.0f || m_hud_scale.y != 1.0f) && !world_view.rempty() &&
 	                       (m_vt.m_eq.z || hud_model) && !CoversView(world_view);
 	if (m_hud_log == 1) [[unlikely]]
 		Console.WriteLnFmt("(VR) HUD draw {}: prim {} x{} box {},{},{},{} scissor {},{},{},{} fbp {:X} tbp {:X}{} fst {} abe {} tme {} eq z{} q{} z {:.0f}..{:.0f} ztst {} covers {} moves {}",
@@ -13929,11 +13930,24 @@ __ri void GSRendererHW::DrawPrims(GSTextureCache::Target* rt, GSTextureCache::Ta
 	if (!m_channel_shuffle_width)
 	{
 		m_draw_color_dispatch_accepted = rt && m_conf.rt == rt->m_texture && m_conf.colormask.wrgba != 0;
+		// PSXR HUD Spacing in one picture for both eyes: what the stereo path below takes for the HUD by its shape.
+		const GSVector4i& hud_screen = m_context->scissor.in;
+		const bool hud_flat = hud_moves && !psxr_eyes &&
+		                      (hud_model || (m_vt.m_eq.z && (PRIM->FST || m_vt.m_eq.q || !PRIM->TME) && !m_cached_ctx.DepthRead() &&
+		                                       (PRIM->TME || PRIM->ABE) &&
+		                                       !(m_r.width() * 10 >= hud_screen.width() * 9 && m_r.height() * 2 >= hud_screen.height())));
+		if (hud_moves && !psxr_eyes && m_hud_log == 1) [[unlikely]]
+			Console.WriteLnFmt("(VR)   {} hud {} model {}, one picture", s_n, hud_flat, hud_model);
 		// A draw whose state came from the table hands the device that entry's cache with it.
 		// The table caches logical derivation only. Stereo must still run the
 		// per-draw depth policy and expand the atlas before device submission;
 		// the device's row emitter assumes single-instance, mono draws.
-		if (m_draw_entry != GSDrawRows::StateTable::NONE && GSConfig.GetStereoRenderMode() == GSStereoMode::Off)
+		if (hud_flat)
+		{
+			ScaleHudDraw(world_view, rtscale);
+			g_gs_device->RenderHW(m_conf);
+		}
+		else if (m_draw_entry != GSDrawRows::StateTable::NONE && GSConfig.GetStereoRenderMode() == GSStereoMode::Off)
 			g_gs_device->DrawRow(m_conf, m_states.Device(m_draw_entry));
 		else
 		{

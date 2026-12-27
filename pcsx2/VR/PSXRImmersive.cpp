@@ -378,10 +378,13 @@ namespace PSXRImmersive
 		const bool own_eyes = stereo && t.units_per_metre > 0.0f;
 		for (int i = 0; i < 3 && !own_eyes; i++)
 			fs.eyes[0].position[i] = fs.eyes[1].position[i] = 0.5f * (h->fs.eyes[0].position[i] + h->fs.eyes[1].position[i]);
-		if (t.yaw_only)
+		if (t.turned)
 		{
-			// The game's camera turned left and right with the head and did nothing else: neither does the picture.
-			const float q[4] = {0.0f, std::sin(t.yaw_rad * 0.5f), 0.0f, std::cos(t.yaw_rad * 0.5f)};
+			// The game's camera turned left and right (and up and down where the profile carries it) with the head and
+			// never tilted: neither does the picture. Yaw about +Y, then pitch about +X.
+			const float cy = std::cos(t.yaw_rad * 0.5f), sy = std::sin(t.yaw_rad * 0.5f);
+			const float cp = std::cos(t.pitch_rad * 0.5f), sp = std::sin(t.pitch_rad * 0.5f);
+			const float q[4] = {cy * sp, sy * cp, -sy * sp, cy * cp};
 			std::memcpy(fs.eyes[0].orientation, q, sizeof(q));
 		}
 		std::memcpy(fs.eyes[1].orientation, fs.eyes[0].orientation, sizeof(fs.eyes[1].orientation));

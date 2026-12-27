@@ -44,10 +44,11 @@ namespace VR::CameraDriver
 		float fov_tan_v = 0;  ///< tan of half the vertical field of view (0: the profile has no lens)
 		float fov_tan_h = 0;  ///< the same, horizontal
 		float units_per_metre = 0; ///< the game's world scale (0: not measured)
-		/// directLook: the game's camera took nothing of the head but this turn about the vertical (radians, left is
-		/// more, after the profile's limit). The picture is upright and level, whatever the head was.
-		bool yaw_only = false;
+		/// directLook: the game's camera took this turn of the head about the vertical and up or down (radians, left is
+		/// more, after the profile's limits) and never its tilt. The picture is level, whatever the head was.
+		bool turned = false;
 		float yaw_rad = 0;
+		float pitch_rad = 0; ///< up positive; 0 where the profile carries yaw alone
 	};
 
 	/// PSXR: what the driver knows about the running game, for the core's read-back and log.

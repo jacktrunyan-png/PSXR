@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -143,7 +144,7 @@ private:
         return SameEye(a[0], b[0]) && SameEye(a[1], b[1]);
     }
     /// The newest eyes handed out that `view` is: the same, or both at the point between them
-    /// with the left eye's orientation or one that only turns left and right.
+    /// with the left eye's orientation or one without roll.
     const Handed* Find(const CoreFrame::EyeView view[2]) const {
         for (std::size_t i = 1; i <= handed.size(); i++) {
             const Handed& h = handed[(next + handed.size() - i) % handed.size()];
@@ -157,9 +158,10 @@ private:
             for (int k = 0; k < 3; k++) {
                 mid[k] = 0.5f * (h.eye[0].position[k] + h.eye[1].position[k]);
             }
-            // A core whose game only turns left and right (PS2, directLook) says so: upright and level. Then the
-            // point between the eyes alone tells which eyes they were.
-            const bool level = view[0].orientation[0] == 0.0f && view[0].orientation[2] == 0.0f;
+            // A core whose game's camera never tilts (PS2, directLook) sends the turn without the head's roll. Then
+            // the point between the eyes alone tells which eyes they were.
+            const float* o = view[0].orientation;
+            const bool level = std::fabs(o[0] * o[1] + o[2] * o[3]) < 1e-6f;
             if ((level || !std::memcmp(view[0].orientation, h.eye[0].orientation, sizeof(view[0].orientation))) &&
                 !std::memcmp(view[0].position, mid, sizeof(mid)) &&
                 !std::memcmp(view[1].position, mid, sizeof(mid))) {

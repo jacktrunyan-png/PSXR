@@ -168,9 +168,10 @@ TEST_F(DirectLookProfile, Nfl2k5AsShipped)
 	EXPECT_EQ(dl.reg, 30);
 	EXPECT_EQ(dl.eye_reg, 0);
 	EXPECT_TRUE(dl.carry_yaw);
-	EXPECT_FALSE(dl.carry_pitch);
+	EXPECT_TRUE(dl.carry_pitch);
 	EXPECT_EQ(dl.yaw_sign, 1.0f);
-	EXPECT_EQ(dl.max_yaw_deg, 80.0f);
+	EXPECT_EQ(dl.max_yaw_deg, 180.0f);
+	EXPECT_EQ(dl.max_pitch_deg, 85.0f);
 	EXPECT_EQ(dl.frame_age, 4u);
 	ASSERT_EQ(dl.when.size(), 1u);
 	EXPECT_EQ(dl.when[0].ee_address, 0x00B2EE30u);
@@ -185,9 +186,16 @@ TEST_F(DirectLookProfile, Nfl2k5AsShipped)
 	EXPECT_EQ(cam.not_ported, std::vector<std::string>{"padLook"});
 }
 
-TEST_F(DirectLookProfile, HeadIsLimitedAndPitchNeverApplied)
+TEST_F(DirectLookProfile, HeadLooksAllAroundWithinTheLimits)
 {
-	const ProfileDB::CameraDirectLook& dl = Nfl().direct_look.value();
+	ProfileDB::CameraDirectLook dl = Nfl().direct_look.value();
+	EXPECT_NEAR(CameraDriver::PlanLook(dl, 3.1f, 0.4f).yaw_rad, 3.1f, 1e-6f);
+	EXPECT_NEAR(CameraDriver::PlanLook(dl, 0.5f, 0.4f).pitch_rad, 0.4f, 1e-6f);
+	EXPECT_NEAR(CameraDriver::PlanLook(dl, 0.5f, 1.57f).pitch_rad, 85 * kDeg, 1e-5f);
+	EXPECT_NEAR(CameraDriver::PlanLook(dl, 0.5f, -1.57f).pitch_rad, -85 * kDeg, 1e-5f);
+	// Yaw alone, as the profile was first.
+	dl.carry_pitch = false;
+	dl.max_yaw_deg = 80.0f;
 	EXPECT_NEAR(CameraDriver::PlanLook(dl, 0.5f, 0.4f).yaw_rad, 0.5f, 1e-6f);
 	EXPECT_NEAR(CameraDriver::PlanLook(dl, 3.0f, 0.4f).yaw_rad, 80 * kDeg, 1e-5f);
 	EXPECT_NEAR(CameraDriver::PlanLook(dl, -3.0f, 0.4f).yaw_rad, -80 * kDeg, 1e-5f);

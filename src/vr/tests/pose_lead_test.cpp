@@ -4,6 +4,7 @@
 // centre eye), the lead from the latency (not from the age), its limit and reset.
 
 #include <cstdio>
+#include <cstring>
 
 #include "vr/pose_lead.h"
 
@@ -89,7 +90,7 @@ void CentreEye() {
     CHECK(lead.TakeLine(P).empty());
 }
 
-// A game that only turns left and right: its picture is upright and level, whatever the head was.
+// A game whose camera never tilts: its picture is level, whatever the head was.
 void LevelPicture() {
     g_name = "level";
     PoseLead lead;
@@ -109,6 +110,17 @@ void LevelPicture() {
     Eyes(6, e);
     e[0].position[0] = e[1].position[0] = 0.0f;
     CHECK(!lead.NoteShown(e, 100 + 5 * P, P)); // level too, from a place never handed out
+    // Turned and looking up, without the head's roll.
+    const float cy = 0.8f, sy = 0.6f, cp = 0.96f, sp = 0.28f;
+    const float turned[4] = {cy * sp, sy * cp, -sy * sp, cy * cp};
+    for (int k = 0; k < 2; k++) {
+        std::memcpy(c[k].orientation, turned, sizeof(turned));
+    }
+    CHECK(lead.NoteShown(c, 100 + 6 * P, P, &age));
+    CHECK(age == 6);
+    // A tilted one that isn't the head's: not known.
+    c[0].orientation[2] += 0.1f;
+    CHECK(!lead.NoteShown(c, 100 + 7 * P, P));
 }
 
 } // namespace

@@ -938,6 +938,7 @@ namespace VR::CameraDriver
 		// What the log says when the first-person camera goes: not a line a frame.
 		u64 s_look_from_vsync = 0, s_look_from_turns = 0;
 		float s_look_yaw_min = 0.0f, s_look_yaw_max = 0.0f;
+		float s_look_pitch_min = 0.0f, s_look_pitch_max = 0.0f;
 		constexpr u64 kLookQuietVsyncs = 2; // PenguinScreen2's projection maxAge for a hook
 		constexpr float kLensMargin = 1.05f; // a little past the view's edge, for the turn since the picture was drawn
 
@@ -946,9 +947,9 @@ namespace VR::CameraDriver
 			if (!s_look_live)
 				return;
 			s_look_live = false;
-			Console.WriteLnFmt("(VR) directLook: the look camera is gone after {} vsyncs, {} turns, yaw {:.0f} to {:.0f} degrees.",
+			Console.WriteLnFmt("(VR) directLook: the look camera is gone after {} vsyncs, {} turns, yaw {:.0f} to {:.0f}, pitch {:.0f} to {:.0f} degrees.",
 				s_vsync_counter - s_look_from_vsync, s_look_turns - s_look_from_turns, s_look_yaw_min * 57.29578f,
-				s_look_yaw_max * 57.29578f);
+				s_look_yaw_max * 57.29578f, s_look_pitch_min * 57.29578f, s_look_pitch_max * 57.29578f);
 		}
 
 		void ReleaseLens(bool restore)
@@ -1048,18 +1049,22 @@ namespace VR::CameraDriver
 			{
 				take.serial = visit.head.serial;
 				take.units_per_metre = cam.lens->units_per_metre;
-				take.yaw_only = true;
+				take.turned = true;
 				take.yaw_rad = visit.head.yaw_rad;
+				take.pitch_rad = visit.head.pitch_rad;
 				if (!s_look_live)
 				{
 					s_look_live = true;
 					s_look_from_vsync = s_vsync_counter;
 					s_look_from_turns = visit.count;
 					s_look_yaw_min = s_look_yaw_max = take.yaw_rad;
+					s_look_pitch_min = s_look_pitch_max = take.pitch_rad;
 					Console.WriteLnFmt("(VR) directLook: the look camera is here; lens tan {:.3f} x {:.3f}.", take.fov_tan_h, take.fov_tan_v);
 				}
 				s_look_yaw_min = std::min(s_look_yaw_min, take.yaw_rad);
 				s_look_yaw_max = std::max(s_look_yaw_max, take.yaw_rad);
+				s_look_pitch_min = std::min(s_look_pitch_min, take.pitch_rad);
+				s_look_pitch_max = std::max(s_look_pitch_max, take.pitch_rad);
 			}
 			else
 				LookLeft();
