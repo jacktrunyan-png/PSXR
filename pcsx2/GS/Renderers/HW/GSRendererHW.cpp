@@ -4704,7 +4704,7 @@ void GSRendererHW::Draw()
 	if ((m_hud_scale.x != 1.0f || m_hud_scale.y != 1.0f) && GSPsxrEyes::Active())
 		MoveViewCopy();
 	m_mirror_draw = false;
-	if (const u32 mirror = GSPsxrEyes::s_mirror_textures.load(std::memory_order_relaxed); mirror != 0 && !HangMirror(mirror)) [[unlikely]]
+	if (GSPsxrEyes::s_mirror_on.load(std::memory_order_relaxed) && !HangMirror()) [[unlikely]]
 		return;
 	if (const u32 trims = VR::s_hud_trim_count.load(std::memory_order_acquire); trims != 0 && !m_mirror_draw && !TrimHud(trims)) [[unlikely]]
 		return;
@@ -14717,11 +14717,10 @@ void GSRendererHW::MoveViewCopy()
 	}
 }
 
-bool GSRendererHW::HangMirror(u32 textures)
+bool GSRendererHW::HangMirror()
 {
 	const GSDrawingContext* context = m_context;
-	const bool paste = PRIM->TME && !PRIM->FST && m_vt.m_primclass == GS_SPRITE_CLASS && m_index->tail == 2 &&
-	                   (context->TEX0.TBP0 == (textures & 0xffff) || context->TEX0.TBP0 == (textures >> 16));
+	const bool paste = PRIM->TME && !PRIM->FST && !PRIM->ABE && m_vt.m_primclass == GS_SPRITE_CLASS && m_index->tail == 2;
 	const bool flat = !PRIM->TME && m_vt.m_primclass == GS_TRIANGLE_CLASS && m_vt.m_eq.z && m_index->tail <= 96;
 	if ((!paste && !flat) || context->FRAME.Block() != m_world_fbp || !GSPsxrEyes::Active() ||
 		GSConfig.GetStereoRenderMode() != GSStereoMode::Off)
@@ -14733,6 +14732,9 @@ bool GSRendererHW::HangMirror(u32 textures)
 		return true;
 	const auto& on = shape.screen;
 	constexpr float kFrame = 4.0f; // how far the frame may stand out
+	const auto near_by = [](float a, float b) { return std::abs(a - b) <= 1.5f; };
+	if (paste && !(near_by(m_vt.m_min.p.x, on[0]) && near_by(m_vt.m_min.p.y, on[1]) && near_by(m_vt.m_max.p.x, on[2]) && near_by(m_vt.m_max.p.y, on[3])))
+		return true;
 	if (flat && !(m_vt.m_min.p.x >= on[0] - kFrame && m_vt.m_min.p.y >= on[1] - kFrame && m_vt.m_max.p.x <= on[2] + kFrame &&
 				  m_vt.m_max.p.y <= on[3] + kFrame))
 		return true;
@@ -14787,10 +14789,10 @@ bool GSRendererHW::HangMirror(u32 textures)
 	for (u32 i = 0; i < 4; i++)
 	{
 		GSVertex v = b;
-		const float near_by = at[0].ahead / at[i].ahead; // the picture lies on a slant: S, T and Q go with 1 / distance
-		v.ST.S = s[i & 1] * near_by;
-		v.ST.T = t[i >> 1] * near_by;
-		v.RGBAQ.Q = q * near_by;
+		const float closer = at[0].ahead / at[i].ahead; // the picture lies on a slant: S, T and Q go with 1 / distance
+		v.ST.S = s[i & 1] * closer;
+		v.ST.T = t[i >> 1] * closer;
+		v.RGBAQ.Q = q * closer;
 		if (!put(at[i], v))
 			return false;
 		m_vertex->buff[i] = v;

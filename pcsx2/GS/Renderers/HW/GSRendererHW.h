@@ -270,9 +270,9 @@ private:
 	/// A window that puts the picture behind it back first, from a copy of the whole view (DQ8's): that box goes with the
 	/// window and shows the picture where it is now, or it would wipe what else of the HUD moved to its old place.
 	void MoveViewCopy();
-	/// The rear view mirror's sprite (GSPsxrEyes::s_mirror_textures) and the frame round it become the mirror hanging in
+	/// The rear view mirror's sprite (GSPsxrEyes::s_mirror_on) and the frame round it become the mirror hanging in
 	/// the car. False: it is out of the view, and there is nothing to draw.
-	bool HangMirror(u32 textures);
+	bool HangMirror();
 	/// The pieces of the HUD the profile leaves out or moves (VR/HudTrim.h). False: nothing of the draw is left.
 	bool TrimHud(u32 count);
 	std::vector<u8> m_hud_moved; ///< its scratch: which one moves a vertex

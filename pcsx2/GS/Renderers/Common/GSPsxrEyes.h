@@ -64,9 +64,9 @@ namespace GSPsxrEyes
 		kHudNone,
 	};
 	inline std::atomic<int> s_hud_rule{kHudUsual};
-	/// The two blocks (16 bits each) the game's rear view mirror is drawn in by turns, while the head turns the camera (the
-	/// profile's follow `mirror`); 0: none. What pastes it over the world goes to its place in the car. The camera driver's.
-	inline std::atomic<u32> s_mirror_textures{0};
+	/// The head turns the camera and the profile has a place in the car for the game's rear view mirror (follow `mirror`):
+	/// what pastes it over the world goes there. The camera driver's.
+	inline std::atomic<bool> s_mirror_on{false};
 
 	inline bool Active()
 	{

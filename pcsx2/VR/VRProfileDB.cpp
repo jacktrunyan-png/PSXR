@@ -1003,15 +1003,8 @@ namespace
 					const ryml::csubstr k = ryml::to_csubstr(key);
 					return m.is_map() && m.has_child(k) && m[k].is_seq() && m[k].num_children() == n;
 				};
-				bool good = list("textures", 2) && back.has_value() && back.value() <= CameraDirectLook::kMaxFrameAge &&
+				bool good = back.has_value() && back.value() <= CameraDirectLook::kMaxFrameAge &&
 				            turn.has_value() && list("centre", 3) && list("size", 2) && list("screen", 4);
-				std::array<u32, 2> tex{};
-				for (size_t i = 0; good && i < 2; i++)
-				{
-					const std::optional<u32> v = parseAddress(nodeVal(m["textures"][i]));
-					good = v.has_value() && v.value() != 0 && v.value() < 0x4000;
-					tex[i] = v.value_or(0);
-				}
 				float at[9] = {};
 				for (size_t i = 0; good && i < 9; i++)
 				{
@@ -1021,7 +1014,7 @@ namespace
 				}
 				if (good && at[7] > at[5] && at[8] > at[6])
 				{
-					follow.mirror_textures = tex;
+					follow.has_mirror = true;
 					follow.mirror = {{at[0], at[1], at[2]}, at[3], at[4], turn.value(), {at[5], at[6], at[7], at[8]}};
 					follow.mirror_takes_back = back.value();
 				}
@@ -1045,9 +1038,9 @@ namespace
 						}
 						return true;
 					};
-					HudTrim trim;
+					VR::HudTrim trim;
 					trim.stays = t.is_map() && t.has_child("move");
-					if (follow.hud_trims.size() < kHudTrims && list("box", trim.box.data(), 4) && list("z", trim.z.data(), 2) &&
+					if (follow.hud_trims.size() < VR::kHudTrims && list("box", trim.box.data(), 4) && list("z", trim.z.data(), 2) &&
 						(!trim.stays || list("move", trim.move.data(), 2)))
 						follow.hud_trims.push_back(trim);
 					else // that piece stays where the game puts it
@@ -1064,7 +1057,7 @@ namespace
 				const std::optional<float> dead = number("dead"), power = number("power"), feel = number("feel");
 				if (dead.has_value() && power.has_value() && feel.has_value() && dead.value() >= 0.0f && dead.value() < 0.9f &&
 					power.value() >= 0.2f && power.value() <= 6.0f && feel.value() >= 0.2f && feel.value() <= 6.0f)
-					follow.steer = StickCurve{dead.value(), power.value(), feel.value()};
+					follow.steer = VR::StickCurve{dead.value(), power.value(), feel.value()};
 				else
 					Console.WarningFmt("(VR) ProfileDB: Serial '{}': follow's steer could not be read; leaving it out.", serial);
 			}

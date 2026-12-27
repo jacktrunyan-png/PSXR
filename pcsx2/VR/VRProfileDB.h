@@ -247,10 +247,9 @@ namespace VR::ProfileDB
 		/// `hudAll: true`: HUD Spacing moves everything drawn over the world while the head turns the camera, and nothing
 		/// while it doesn't.
 		bool hud_all = false;
-		/// `mirror: { textures, screen, centre, size, turn, takesBack }`: the sprite that pastes the rear view mirror, by
-		/// the blocks its picture is in by turns (0: none), and the flat frame round `screen`, where the game has it, are
-		/// put in the car (MirrorPlace.h). `takesBack`: vsyncs from the turn its picture was drawn with to the GS drawing it.
-		std::array<u32, 2> mirror_textures{};
+		/// `mirror: { screen, centre, size, turn, takesBack }`: the sprite that pastes the rear view mirror at `screen` (where
+		/// its picture is in memory goes by the track) and the flat frame round it are put in the car (MirrorPlace.h). `takesBack`: vsyncs from the turn its picture was drawn with to the GS drawing it.
+		bool has_mirror = false;
 		MirrorShape mirror;
 		u32 mirror_takes_back = 0;
 		/// `hudTrim: [{ box, z, move? }]`: pieces of the HUD that are left out, or moved, while the head turns the camera

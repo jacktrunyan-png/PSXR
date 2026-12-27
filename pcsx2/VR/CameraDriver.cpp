@@ -1007,7 +1007,7 @@ namespace VR::CameraDriver
 		void EndFollow(const char* why)
 		{
 			GSPsxrEyes::s_hud_rule.store(GSPsxrEyes::kHudUsual, std::memory_order_relaxed);
-			GSPsxrEyes::s_mirror_textures.store(0, std::memory_order_relaxed);
+			GSPsxrEyes::s_mirror_on.store(false, std::memory_order_relaxed);
 			s_hud_trim_count.store(0, std::memory_order_relaxed);
 			s_steer_on.store(false, std::memory_order_relaxed);
 			if (s_follow_live)
@@ -1054,14 +1054,13 @@ namespace VR::CameraDriver
 					Console.WriteLn("(VR) follow: the camera is the game's again.");
 			}
 			StoreTake(live ? s_follow_take : Take{});
-			const std::array<u32, 2>& mirror = cam.follow->mirror_textures;
-			if (mirror[0])
+			if (cam.follow->has_mirror)
 			{
 				std::lock_guard lock(s_takes_mutex);
 				s_mirror = cam.follow->mirror;
 				s_mirror_takes_back = cam.follow->mirror_takes_back;
 			}
-			GSPsxrEyes::s_mirror_textures.store(live ? mirror[0] | (mirror[1] << 16) : 0, std::memory_order_release);
+			GSPsxrEyes::s_mirror_on.store(live && cam.follow->has_mirror, std::memory_order_release);
 			GSPsxrEyes::s_hud_rule.store(!cam.follow->hud_all ? GSPsxrEyes::kHudUsual : live ? GSPsxrEyes::kHudAll : GSPsxrEyes::kHudNone,
 				std::memory_order_relaxed);
 			const std::vector<HudTrim>& trims = cam.follow->hud_trims;

@@ -301,15 +301,14 @@ TEST_F(DirectLookProfile, NascarFollowsInTheCockpitOnly)
 	EXPECT_EQ(cam.follow->counter_address, 0x000F1240u);
 	EXPECT_EQ(cam.follow->frame_age, 6u);
 	EXPECT_TRUE(cam.follow->hud_all);
-	EXPECT_EQ(cam.follow->mirror_textures[0], 0x2BC0u);
-	EXPECT_EQ(cam.follow->mirror_textures[1], 0x2CE0u);
+	EXPECT_TRUE(cam.follow->has_mirror);
 	EXPECT_EQ(cam.follow->mirror.screen[2], 411.0f);
 	EXPECT_GT(cam.follow->mirror.width, cam.follow->mirror.height);
-	ASSERT_EQ(cam.follow->hud_trims.size(), 4u);
+	ASSERT_EQ(cam.follow->hud_trims.size(), 5u);
 	EXPECT_TRUE(cam.follow->hud_trims[0].stays);
 	EXPECT_EQ(cam.follow->hud_trims[0].move[1], -247.0f);
 	EXPECT_FALSE(cam.follow->hud_trims[1].stays);
-	EXPECT_EQ(cam.follow->hud_trims[3].z[1], 3309517.0f);
+	EXPECT_EQ(cam.follow->hud_trims[4].z[1], 3309517.0f);
 	ASSERT_TRUE(cam.follow->steer.has_value());
 	EXPECT_EQ(cam.follow->steer.value(), (VR::StickCurve{0.22f, 3.0f, 1.5f}));
 	ASSERT_EQ(cam.follow->when.size(), 2u);
