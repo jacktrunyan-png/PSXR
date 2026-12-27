@@ -10,6 +10,7 @@
 
 #include "VR/CameraDriver.h"
 #include "VR/ExecHook.h"
+#include "VR/GameDriverHost.h"
 #include "VR/GuestPatch.h"
 #include "VR/GuestRam.h"
 #include "VR/HudTrim.h"
@@ -886,7 +887,8 @@ namespace VR::CameraDriver
 
 		bool CanDrive(const ProfileDB::CameraProfile& cam)
 		{
-			return cam.Drivable() && (!cam.direct_look.has_value() || ExecHook::Supported());
+			return cam.Drivable() && (!cam.direct_look.has_value() || ExecHook::Supported()) &&
+			       (cam.driver.empty() || (ExecHook::Supported() && GameDriver::Known(cam.driver)));
 		}
 
 		void PublishStatus(const std::string& serial, const ProfileDB::Profile* profile, bool armed, unsigned writes,
@@ -907,6 +909,11 @@ namespace VR::CameraDriver
 			{
 				s_status.look = true;
 				s_status.look_frame_age = profile->camera->follow->frame_age;
+			}
+			else if (s_status.has_profile && !profile->camera->driver.empty())
+			{
+				s_status.look = true;
+				s_status.look_frame_age = GameDriver::FrameAge(profile->camera->driver);
 			}
 			s_status.drivable = s_status.has_profile && CanDrive(profile->camera.value());
 			s_status.has_scale = s_status.drivable && profile->camera->lens.has_value() &&
@@ -1080,6 +1087,63 @@ namespace VR::CameraDriver
 			return live;
 		}
 
+		// PSXR: camera.driver: the game's own code (GameDriver.h) turns the camera and says so. True: tracked.
+		u32 s_driver_count = 0;
+		u64 s_driver_moved_vsync = 0;
+		bool s_driver_live = false;
+		bool s_driver_state_loaded = false;
+		Take s_driver_take;
+
+		void EndDriver(bool restore)
+		{
+			GameDriver::Release(restore);
+			if (s_driver_live)
+			{
+				GSPsxrEyes::s_hud_rule.store(GSPsxrEyes::kHudUsual, std::memory_order_relaxed);
+				for (u32 i = 0; i <= ProfileDB::CameraDirectLook::kMaxFrameAge; i++)
+					StoreTake({});
+			}
+			s_driver_live = false;
+			s_driver_count = 0;
+			s_driver_moved_vsync = 0;
+			s_driver_take = {};
+		}
+
+		bool ApplyDriver(const ProfileDB::CameraProfile& cam, const HeadSnapshot& pose)
+		{
+			GameDriver::Input in;
+			in.serial = pose.serial;
+			in.head_valid = pose.valid;
+			in.view_tan = pose.view_tan;
+			std::copy(std::begin(pose.position), std::end(pose.position), in.head_pos);
+			std::copy(std::begin(pose.orientation), std::end(pose.orientation), in.head_quat);
+			const bool in_game = GameDriver::Service(cam.driver, in, std::exchange(s_driver_state_loaded, false));
+			const GameDriver::Drawn& drawn = GameDriver::LastDrawn();
+			if (drawn.count != s_driver_count)
+			{
+				s_driver_count = drawn.count;
+				s_driver_moved_vsync = s_vsync_counter;
+				s_driver_take = {};
+				s_driver_take.serial = drawn.serial;
+				s_driver_take.fov_tan_h = drawn.tan_h;
+				s_driver_take.fov_tan_v = drawn.tan_v;
+				if (cam.lens.has_value())
+				{
+					s_driver_take.units_per_metre = cam.lens->units_per_metre;
+					s_driver_take.depth_near = cam.lens->depth_near;
+				}
+			}
+			const bool live = in_game && s_driver_take.serial && s_driver_moved_vsync &&
+			                  s_vsync_counter - s_driver_moved_vsync <= kFollowQuietVsyncs;
+			if (live != s_driver_live)
+				Console.WriteLnFmt("(VR) driver: {}", live ? "the head turns the game's camera." : "the camera is the game's again.");
+			s_driver_live = live;
+			StoreTake(live ? s_driver_take : Take{});
+			GSPsxrEyes::s_hud_rule.store(live && GameDriver::HudRule() == GameDriver::Hud::All ? GSPsxrEyes::kHudAll : GSPsxrEyes::kHudUsual,
+				std::memory_order_relaxed);
+			return live;
+		}
+
 		// `restore`: guest memory is still the game's, so the lens can go back.
 		void ReleaseLook(const char* reason, bool restore)
 		{
@@ -1243,6 +1307,7 @@ namespace VR::CameraDriver
 			s_lens_hold.Forget(); // PSXR: BeforeStateSave put the game's own lens in the state
 			s_look_turned_vsync = 0;
 			EndFollow("a state was loaded");
+			s_driver_state_loaded = true;
 			Vu1Patch::Forget();
 		}
 		if (s_look_forget.exchange(false, std::memory_order_acq_rel))
@@ -1260,6 +1325,7 @@ namespace VR::CameraDriver
 			ResetDeltaState();
 			ReleaseLook("no game running", false);
 			EndFollow("no game running");
+			EndDriver(false);
 			Vu1Patch::Forget();
 			PublishStatus({}, nullptr, false, 0);
 			return;
@@ -1281,6 +1347,7 @@ namespace VR::CameraDriver
 			}
 			ReleaseLook("this game has no profile", vm_state == VMState::Running);
 			EndFollow("another game");
+			EndDriver(false);
 			Vu1Patch::Keep(nullptr);
 			s_base.valid = false;
 			ResetDeltaState(vm_state != VMState::Running);
@@ -1335,6 +1402,8 @@ namespace VR::CameraDriver
 				RestoreAll();
 			ReleaseLook(!switched_on ? "Immersive off" : !pose.valid ? "no head pose" : "the camera driver is off", true);
 			EndFollow(!switched_on ? "Immersive off" : "the camera driver is off");
+			if (vm_state == VMState::Running)
+				EndDriver(true);
 			Vu1Patch::Keep(nullptr);
 			ResetDeltaState(vm_state != VMState::Running);
 			PublishStatus(serial, profile, false, 0);
@@ -1344,6 +1413,12 @@ namespace VR::CameraDriver
 		BuildHookList(cam);
 		Vu1Patch::Keep(&cam.vu1); // before the words that send the game's programs there
 		s_patches.Arm(patch_mem, cam.silence, s_hook_list, s_vsync_counter);
+
+		if (!cam.driver.empty())
+		{
+			PublishStatus(serial, profile, true, 0, ApplyDriver(cam, pose));
+			return;
+		}
 
 		const std::optional<u32> base = GetBase(cam, crc);
 

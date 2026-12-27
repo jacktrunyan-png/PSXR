@@ -37,6 +37,7 @@
 
 #include "libretro.h"
 #include "VR/PSXRImmersive.h" // PSXR Immersive
+#include "VR/GameDriverHost.h" // PSXR: a game's own driver
 #include "VR/StickCurve.h" // PSXR: a game's own steering curve, undone
 
 // PSXR: the experimental view calls (95-96) as PPSSPP's libretro.h has them (and PSXR's host,
@@ -2604,18 +2605,25 @@ RETRO_API void retro_run(void)
 				{RETRO_DEVICE_ID_JOYPAD_L3, PadDualshock2::Inputs::PAD_L3},
 				{RETRO_DEVICE_ID_JOYPAD_R3, PadDualshock2::Inputs::PAD_R3},
 			};
-			for (const auto& m : bmap)
-				pad->Set(m.ds2, input_state_cb(port, RETRO_DEVICE_JOYPAD, 0, m.retro) ? 1.0f : 0.0f);
+			// PSXR: read whole first: a game's own driver (VR/GameDriver.h) may have the headset's controllers play it.
+			VR::GameDriver::Pad now;
+			static_assert(std::size(bmap) == VR::GameDriver::kPadButtons); // the same order
+			for (size_t i = 0; i < std::size(bmap); i++)
+				now.b[i] = input_state_cb(port, RETRO_DEVICE_JOYPAD, 0, bmap[i].retro) ? 1.0f : 0.0f;
+			const auto stick = [port](unsigned index, unsigned id) {
+				return std::clamp(static_cast<float>(input_state_cb(port, RETRO_DEVICE_ANALOG, index, id)) / 32767.0f, -1.0f, 1.0f);
+			};
+			now.lx = stick(RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X);
+			now.ly = stick(RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_Y);
+			now.rx = stick(RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X);
+			now.ry = stick(RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_Y);
+			if (port == 0)
+				VR::GameDriver::FilterPad(now);
+			for (size_t i = 0; i < std::size(bmap); i++)
+				pad->Set(bmap[i].ds2, now.b[i]);
 
 			// Analog sticks: split each axis into the two directional slots.
-			const auto axis = [](s16 v, bool positive) {
-				const float f = std::clamp(static_cast<float>(v) / 32767.0f, -1.0f, 1.0f);
-				return positive ? std::max(f, 0.0f) : std::max(-f, 0.0f);
-			};
-			const s16 lx = input_state_cb(port, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X);
-			const s16 ly = input_state_cb(port, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_Y);
-			const s16 rx = input_state_cb(port, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X);
-			const s16 ry = input_state_cb(port, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_Y);
+			const auto axis = [](float v, bool positive) { return positive ? std::max(v, 0.0f) : std::max(-v, 0.0f); };
 			const auto steer = [pad](float at) {
 				if (!VR::s_steer_on.load(std::memory_order_acquire))
 					return at;
@@ -2623,14 +2631,14 @@ RETRO_API void retro_run(void)
 					VR::s_steer_feel.load(std::memory_order_relaxed)};
 				return VR::BendStick(curve, at, static_cast<const PadDualshock2*>(pad)->GetAxisScale());
 			};
-			pad->Set(PadDualshock2::Inputs::PAD_L_RIGHT, steer(axis(lx, true)));
-			pad->Set(PadDualshock2::Inputs::PAD_L_LEFT, steer(axis(lx, false)));
-			pad->Set(PadDualshock2::Inputs::PAD_L_DOWN, axis(ly, true));
-			pad->Set(PadDualshock2::Inputs::PAD_L_UP, axis(ly, false));
-			pad->Set(PadDualshock2::Inputs::PAD_R_RIGHT, axis(rx, true));
-			pad->Set(PadDualshock2::Inputs::PAD_R_LEFT, axis(rx, false));
-			pad->Set(PadDualshock2::Inputs::PAD_R_DOWN, axis(ry, true));
-			pad->Set(PadDualshock2::Inputs::PAD_R_UP, axis(ry, false));
+			pad->Set(PadDualshock2::Inputs::PAD_L_RIGHT, steer(axis(now.lx, true)));
+			pad->Set(PadDualshock2::Inputs::PAD_L_LEFT, steer(axis(now.lx, false)));
+			pad->Set(PadDualshock2::Inputs::PAD_L_DOWN, axis(now.ly, true));
+			pad->Set(PadDualshock2::Inputs::PAD_L_UP, axis(now.ly, false));
+			pad->Set(PadDualshock2::Inputs::PAD_R_RIGHT, axis(now.rx, true));
+			pad->Set(PadDualshock2::Inputs::PAD_R_LEFT, axis(now.rx, false));
+			pad->Set(PadDualshock2::Inputs::PAD_R_DOWN, axis(now.ry, true));
+			pad->Set(PadDualshock2::Inputs::PAD_R_UP, axis(now.ry, false));
 		}
 	}
 

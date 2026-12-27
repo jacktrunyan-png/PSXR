@@ -285,6 +285,7 @@ namespace VR::ProfileDB
 		std::vector<CameraSilence> silence;
 		std::vector<CameraVu1Patch> vu1;    // PSXR
 		std::optional<CameraFollow> follow; // PSXR
+		std::string driver;                 // PSXR: `driver: name`, a game's own code (GameDriver.h) in place of everything above
 		std::vector<CameraCodeHook> code_hooks;
 		bool requires_world_projection = false;
 		std::optional<CameraDirectLook> direct_look;
@@ -298,7 +299,7 @@ namespace VR::ProfileDB
 		{
 			if (requires_world_projection)
 				return false;
-			if (!matrix_writes.empty() || !head_basis.empty() || direct_look.has_value())
+			if (!matrix_writes.empty() || !head_basis.empty() || direct_look.has_value() || !driver.empty())
 				return true;
 			for (const CameraCodeHook& h : code_hooks)
 			{

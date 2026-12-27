@@ -53,7 +53,8 @@ private:
     std::array<XrPath, FrameXr::Input::kNumHands> hand_path{};
     // Per hand (/user/hand/left and /user/hand/right).
     XrAction trigger = XR_NULL_HANDLE, squeeze = XR_NULL_HANDLE, bumper = XR_NULL_HANDLE,
-             stick = XR_NULL_HANDLE, stick_click = XR_NULL_HANDLE, aim_pose = XR_NULL_HANDLE;
+             stick = XR_NULL_HANDLE, stick_click = XR_NULL_HANDLE, aim_pose = XR_NULL_HANDLE,
+             buzz = XR_NULL_HANDLE; ///< PSXR_SET_BUZZ (none: the runtime refused it)
     // One of each.
     XrAction a = XR_NULL_HANDLE, b = XR_NULL_HANDLE, x = XR_NULL_HANDLE, y = XR_NULL_HANDLE,
              menu = XR_NULL_HANDLE, view = XR_NULL_HANDLE, dpad_up = XR_NULL_HANDLE,

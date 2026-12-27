@@ -4,6 +4,7 @@
 #include "PSXRImmersive.h"
 
 #include "VR/CameraDriver.h"
+#include "VR/GameDriverHost.h"
 
 #include "GS/Renderers/Common/GSPsxrDepth.h"
 #include "GS/Renderers/Common/GSPsxrEyes.h"
@@ -66,6 +67,34 @@ struct retro_vr_frame_state
  * poses the core sends back carry the lens it drew with. Ask once per retro_run while Immersive runs. false: 1, 1. */
 #ifndef RETRO_ENVIRONMENT_PSXR_GET_LENS_SCALE
 #define RETRO_ENVIRONMENT_PSXR_GET_LENS_SCALE (0x505E | RETRO_ENVIRONMENT_PRIVATE)
+#endif
+
+/* PSXR: the headset's controllers themselves, for a game driven by the hands (psxr_libretro_vr.h, verbatim). data: struct retro_psxr_hands *,
+ * version set by the core. Poses are in the space of GET_VR_FRAME_STATE's eyes. Once per retro_run while Immersive
+ * runs. false: this host has none. SET_BUZZ shakes one: data const struct retro_psxr_buzz *. */
+#ifndef RETRO_ENVIRONMENT_PSXR_GET_HANDS
+#define RETRO_ENVIRONMENT_PSXR_GET_HANDS (0x505F | RETRO_ENVIRONMENT_PRIVATE)
+#define RETRO_ENVIRONMENT_PSXR_SET_BUZZ (0x5060 | RETRO_ENVIRONMENT_PRIVATE)
+#define RETRO_PSXR_HANDS_VALID (1u << 0) /* they are the game's now: no menu is open */
+struct retro_psxr_hand {
+   unsigned active;            /* 1: the controller is seen */
+   float position[3];          /* metres */
+   float orientation[4];       /* x, y, z, w; it points along -Z */
+   float trigger, grip;        /* 0..1 */
+   float stick[2];             /* right and up positive */
+   unsigned stick_click;
+};
+struct retro_psxr_hands {
+   unsigned version;           /* 1 */
+   unsigned flags;             /* RETRO_PSXR_HANDS_* */
+   unsigned buttons;           /* A 1, B 2, X 4, Y 8, Menu 16 */
+   struct retro_psxr_hand hand[2]; /* 0 left, 1 right */
+};
+struct retro_psxr_buzz {
+   unsigned hand;
+   float strength;             /* 0..1 */
+   float seconds;
+};
 #endif
 
 namespace PSXRImmersive
@@ -209,6 +238,41 @@ namespace PSXRImmersive
 		}
 	} // namespace
 
+	namespace
+	{
+		// The controllers for a game's own driver, and the shakes it asked for.
+		void TellDriver(retro_environment_t env)
+		{
+			static bool s_refused = false;
+			VR::GameDriver::Input in;
+			retro_psxr_hands hands = {};
+			hands.version = 1;
+			if (s_enabled && !s_refused && !env(RETRO_ENVIRONMENT_PSXR_GET_HANDS, &hands))
+				s_refused = true; // a host without them
+			else if (s_enabled && !s_refused)
+			{
+				in.hands_valid = (hands.flags & RETRO_PSXR_HANDS_VALID) != 0;
+				in.buttons = hands.buttons;
+				for (int h = 0; h < 2; h++)
+				{
+					const retro_psxr_hand& from = hands.hand[h];
+					VR::GameDriver::Hand& to = in.hand[h];
+					to.active = from.active != 0;
+					std::memcpy(to.pos, from.position, sizeof(to.pos));
+					std::memcpy(to.quat, from.orientation, sizeof(to.quat));
+					to.trigger = from.trigger;
+					to.grip = from.grip;
+					std::memcpy(to.stick, from.stick, sizeof(to.stick));
+					to.stick_click = from.stick_click != 0;
+					retro_psxr_buzz b = {static_cast<unsigned>(h), 0.0f, 0.0f};
+					if (VR::GameDriver::TakeBuzz(h, &b.strength, &b.seconds))
+						env(RETRO_ENVIRONMENT_PSXR_SET_BUZZ, &b);
+				}
+			}
+			VR::GameDriver::SetInput(in);
+		}
+	}
+
 	void InstallDevMemLog()
 	{
 		static bool s_done = false;
@@ -287,6 +351,7 @@ namespace PSXRImmersive
 		}
 		s_world_still = still;
 		SetEyeShift();
+		TellDriver(env);
 		if (!s_enabled)
 		{
 			VR::CameraDriver::SetHead(head);

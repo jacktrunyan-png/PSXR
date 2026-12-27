@@ -167,6 +167,34 @@ struct retro_psxr_foveation {
 #define RETRO_ENVIRONMENT_PSXR_GET_LENS_SCALE (0x505E | RETRO_ENVIRONMENT_PRIVATE)
 #endif
 
+/* PSXR: the headset's controllers themselves, for a game driven by the hands. data: struct retro_psxr_hands *,
+ * version set by the core. Poses are in the space of GET_VR_FRAME_STATE's eyes. Once per retro_run while Immersive
+ * runs. false: this host has none. SET_BUZZ shakes one: data const struct retro_psxr_buzz *. */
+#ifndef RETRO_ENVIRONMENT_PSXR_GET_HANDS
+#define RETRO_ENVIRONMENT_PSXR_GET_HANDS (0x505F | RETRO_ENVIRONMENT_PRIVATE)
+#define RETRO_ENVIRONMENT_PSXR_SET_BUZZ (0x5060 | RETRO_ENVIRONMENT_PRIVATE)
+#define RETRO_PSXR_HANDS_VALID (1u << 0) /* they are the game's now: no menu is open */
+struct retro_psxr_hand {
+   unsigned active;            /* 1: the controller is seen */
+   float position[3];          /* metres */
+   float orientation[4];       /* x, y, z, w; it points along -Z */
+   float trigger, grip;        /* 0..1 */
+   float stick[2];             /* right and up positive */
+   unsigned stick_click;
+};
+struct retro_psxr_hands {
+   unsigned version;           /* 1 */
+   unsigned flags;             /* RETRO_PSXR_HANDS_* */
+   unsigned buttons;           /* A 1, B 2, X 4, Y 8, Menu 16 */
+   struct retro_psxr_hand hand[2]; /* 0 left, 1 right */
+};
+struct retro_psxr_buzz {
+   unsigned hand;
+   float strength;             /* 0..1 */
+   float seconds;
+};
+#endif
+
 /* PSXR window parallax: the head's sideways move from in front of the screen, for Window Parallax in the
  * core's own stereo 3D (Azahar VR's g_holo_x; notes/WAVE2-CONTRACT.md "Window Parallax"). Copied verbatim
  * into each core. data: float *, -1..1 in half eye distances, right positive, smoothed by the host. An

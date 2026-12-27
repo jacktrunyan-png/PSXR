@@ -32,6 +32,7 @@
 #include "vr/foveation/foveation_state.h"
 #include "vr/framegen/dll_files.h"
 #include "vr/input/gamepad.h"
+#include "vr/input/hands_now.h"
 #include "vr/input/pad_filter.h"
 #include "vr/log.h"
 #include "vr/menu/menu_settings.h"
@@ -2403,6 +2404,32 @@ void VrShell::OnFrame(const FrameInput& in, FrameOverlay* out) {
     {
         std::scoped_lock pad_lock{pad_mutex};
         pad = game_pad;
+    }
+    { // PSXR_GET_HANDS: the controllers themselves, while they are the game's
+        HandsNow::Hands hands;
+        hands.valid = in.have_input && st.core && !st.IsOpen();
+        for (size_t h = 0; h < 2 && hands.valid; h++) {
+            const Fx::HandInput& from = input.hand[h];
+            HandsNow::Hand& to = hands.hand[h];
+            to.active = from.active;
+            to.position[0] = from.aim.position.x;
+            to.position[1] = from.aim.position.y;
+            to.position[2] = from.aim.position.z;
+            to.orientation[0] = from.aim.orientation.x;
+            to.orientation[1] = from.aim.orientation.y;
+            to.orientation[2] = from.aim.orientation.z;
+            to.orientation[3] = from.aim.orientation.w;
+            to.trigger = from.trigger;
+            to.grip = from.grip;
+            to.stick[0] = from.stick.x;
+            to.stick[1] = from.stick.y;
+            to.stick_click = from.stick_click;
+        }
+        if (hands.valid) {
+            hands.buttons = (input.a ? 1u : 0u) | (input.b ? 2u : 0u) | (input.x ? 4u : 0u) |
+                            (input.y ? 8u : 0u) | (input.menu ? 16u : 0u);
+        }
+        HandsNow::Publish(hands);
     }
 
     for (int h = 0; h < 2; h++) {

@@ -9,6 +9,7 @@
 #include <cstring>
 #include <vector>
 
+#include "vr/input/hands_now.h"
 #include "vr/log.h"
 #include "vr/xr_loader.h"
 
@@ -142,6 +143,7 @@ bool XrActions::Create(XrInstance instance_, bool has_frame_controller, bool has
     stick = per_hand("stick", "Stick", XR_ACTION_TYPE_VECTOR2F_INPUT);
     stick_click = per_hand("stick_click", "Stick Click", XR_ACTION_TYPE_BOOLEAN_INPUT);
     aim_pose = per_hand("aim_pose", "Aim", XR_ACTION_TYPE_POSE_INPUT);
+    buzz = per_hand("buzz", "Vibration", XR_ACTION_TYPE_VIBRATION_OUTPUT);
     a = one("button_a", "A");
     b = one("button_b", "B");
     x = one("button_x", "X");
@@ -199,6 +201,10 @@ bool XrActions::Create(XrInstance instance_, bool has_frame_controller, bool has
     both(touch, trigger, "trigger/value");
     both(touch, squeeze, "squeeze/value");
     both(touch, aim_pose, "aim/pose");
+    if (buzz != XR_NULL_HANDLE) {
+        touch.push_back({buzz, path("/user/hand/left/output/haptic")});
+        touch.push_back({buzz, path("/user/hand/right/output/haptic")});
+    }
     touch.push_back({a, path("/user/hand/right/input/a/click")});
     touch.push_back({b, path("/user/hand/right/input/b/click")});
     touch.push_back({x, path("/user/hand/left/input/x/click")});
@@ -255,6 +261,20 @@ bool XrActions::Sync(XrSpace base, XrSpace view_space, XrTime time, InputFrame& 
     }
     InputFrame frame;
     frame.time_ns = static_cast<int64_t>(time);
+    for (int h = 0; h < kNumHands && buzz != XR_NULL_HANDLE; ++h) {
+        float strength = 0.0f, seconds = 0.0f;
+        if (!HandsNow::TakeBuzz(h, &strength, &seconds)) {
+            continue;
+        }
+        XrHapticVibration shake{XR_TYPE_HAPTIC_VIBRATION};
+        shake.amplitude = strength;
+        shake.duration = static_cast<XrDuration>(static_cast<double>(seconds) * 1e9);
+        shake.frequency = XR_FREQUENCY_UNSPECIFIED;
+        XrHapticActionInfo info{XR_TYPE_HAPTIC_ACTION_INFO};
+        info.action = buzz;
+        info.subactionPath = hand_path[h];
+        xr.xrApplyHapticFeedback(session, &info, reinterpret_cast<const XrHapticBaseHeader*>(&shake));
+    }
     for (int h = 0; h < kNumHands; ++h) {
         const XrPath sub = hand_path[h];
         HandInput& hand = frame.hand[h];

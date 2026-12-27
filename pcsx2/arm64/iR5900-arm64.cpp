@@ -53,6 +53,7 @@
 
 #include "DebugTools/Breakpoints.h"
 #include "VR/ExecHook.h" // PSXR: directLook
+#include "VR/GameDriverHost.h" // PSXR: a game's own driver
 
 namespace a64 = vixl::aarch64;
 
@@ -5472,7 +5473,7 @@ static void recRecompile(const u32 startpc)
 		// PSXR: a look hook (VR/ExecHook.h) gets a block of its own to start.
 		// `i` is never a delay slot here: the scan steps over those of
 		// continuation sites, and every other branch ends the block.
-		if (i != startpc && VR::ExecHook::WantsBlockAt(HWADDR(i), cpuRegs.code))
+		if (i != startpc && (VR::ExecHook::WantsBlockAt(HWADDR(i), cpuRegs.code) || VR::GameDriver::WantsBlockAt(HWADDR(i), cpuRegs.code)))
 		{
 			s_nEndBlock = i;
 			break;
@@ -5644,6 +5645,19 @@ StartRecomp:
 		armEmitCall((void*)VR::ExecHook::OnHit);
 		armReloadCycleDelta();
 		armReloadEEGPRPins();
+	}
+	// PSXR: a game driver's hook, the same way; it may send the game somewhere else (cpuRegs.pc, written by OnHit).
+	if (VR::GameDriver::WantsBlockAt(HWADDR(startpc), memRead32(startpc)))
+	{
+		armFlushCycleDelta();
+		armFlushEEGPRPins();
+		armAsm->Mov(RWARG1, startpc);
+		armEmitCall((void*)VR::GameDriver::OnHit);
+		armReloadCycleDelta();
+		armReloadEEGPRPins();
+		armMoveAddressToReg(RSCRATCHADDR, &VR::GameDriver::Detail::s_jump);
+		armAsm->Ldr(a64::w0, a64::MemOperand(RSCRATCHADDR));
+		armEmitCbnz(a64::w0, DispatcherReg);
 	}
 
 	// Infinite (wait) loop detection — verbatim port of the x86 hazard

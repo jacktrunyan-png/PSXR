@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 PSXR contributors
+# SPDX-License-Identifier: GPL-3.0
+# PSXR VR profile (not one of Patrick Carey's; LICENSE.md in this folder covers only his files). The camera, the hands
+# and the rest are code: pcsx2/VR/games/ViceCity.cpp.
+
+SLUS-20552:
+  name: "Grand Theft Auto: Vice City"
+  crcs: [0x248E6126]
+  camera:
+    guards:
+      - { address: 0x002485E0, equals: 0xC7AC03B0, width: 4 }
+      - { address: 0x003AEA50, equals: 0xE7B40030, width: 4 }
+    driver: ViceCity

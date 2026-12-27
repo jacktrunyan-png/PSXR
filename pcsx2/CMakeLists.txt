@@ -1946,6 +1946,10 @@ target_sources(PCSX2 PRIVATE
 	VR/CameraDriver.h
 	VR/ExecHook.cpp
 	VR/ExecHook.h
+	VR/GameDriver.cpp
+	VR/GameDriver.h
+	VR/GameDriverHost.h
+	VR/games/ViceCity.cpp
 	VR/GuestPatch.cpp
 	VR/GuestPatch.h
 	VR/GuestRam.cpp

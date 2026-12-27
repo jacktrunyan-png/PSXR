@@ -6,6 +6,7 @@
 #include "vr_calls.h"
 
 #include "vr/foveation/foveation_state.h" // PSXR foveation
+#include "vr/input/hands_now.h"
 #include "vr/stereo/window_parallax.h"
 #include "vr/stereo/lens_scale.h"
 #include "vr/stereo/world_scale.h"         // PSXR next-scale
@@ -249,6 +250,39 @@ bool VrEnvironment(VrSide& v, unsigned cmd, void* data, unsigned frame, VR::Runt
     {
       auto* out = static_cast<float*>(data);
       *result = out && PSXR::VR::LensScale::Now(out);
+      return true;
+    }
+
+    case RETRO_ENVIRONMENT_PSXR_GET_HANDS:
+    {
+      auto* out = static_cast<retro_psxr_hands*>(data);
+      *result = out && out->version >= 1;
+      if (!*result)
+        return true;
+      const PSXR::VR::HandsNow::Hands now = PSXR::VR::HandsNow::Now();
+      out->flags = now.valid ? RETRO_PSXR_HANDS_VALID : 0;
+      out->buttons = now.buttons;
+      for (int h = 0; h < 2; h++)
+      {
+        const PSXR::VR::HandsNow::Hand& from = now.hand[h];
+        retro_psxr_hand& to = out->hand[h];
+        to.active = from.active ? 1 : 0;
+        std::memcpy(to.position, from.position, sizeof(to.position));
+        std::memcpy(to.orientation, from.orientation, sizeof(to.orientation));
+        to.trigger = from.trigger;
+        to.grip = from.grip;
+        std::memcpy(to.stick, from.stick, sizeof(to.stick));
+        to.stick_click = from.stick_click ? 1 : 0;
+      }
+      return true;
+    }
+
+    case RETRO_ENVIRONMENT_PSXR_SET_BUZZ:
+    {
+      const auto* b = static_cast<const retro_psxr_buzz*>(data);
+      *result = b != nullptr;
+      if (b)
+        PSXR::VR::HandsNow::Buzz(static_cast<int>(b->hand), b->strength, b->seconds);
       return true;
     }
 

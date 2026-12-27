@@ -1130,6 +1130,10 @@ namespace
 			}
 		}
 
+		// PSXR: `driver: name`: the game has code of its own here (GameDriver.h).
+		if (cnode.has_child("driver"))
+			cam.driver = std::string(nodeVal(cnode["driver"]));
+
 		if (cnode.has_child("requiresWorldProjection"))
 		{
 			const std::string_view v = nodeVal(cnode["requiresWorldProjection"]);
@@ -1145,7 +1149,7 @@ namespace
 
 		if (cam.writes.empty() && cam.matrix_writes.empty() && cam.head_basis.empty() &&
 			cam.code_hooks.empty() && !cam.direct_look.has_value() &&
-			cam.not_ported.empty())
+			cam.driver.empty() && cam.not_ported.empty())
 		{
 			Console.WarningFmt("(VR) ProfileDB: Serial '{}' has a camera block with no usable ops; ignoring it.", serial);
 			return std::nullopt;
