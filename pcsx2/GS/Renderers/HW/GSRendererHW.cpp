@@ -6,6 +6,7 @@
 #include "GS/Renderers/Vulkan/GSFoveationVK.h" // PSXR foveation
 #include "GS/Renderers/Common/GSPsxrEyes.h" // PSXR Immersive
 #include "VR/CameraDriver.h" // PSXR: where the head was for the picture (HangMirror)
+#include "VR/HudTrim.h"
 #endif
 #include "GS/Renderers/HW/GSHwHack.h"
 #include "GS/Renderers/HW/GSDepthCoverage.h"
@@ -4704,6 +4705,8 @@ void GSRendererHW::Draw()
 		MoveViewCopy();
 	m_mirror_draw = false;
 	if (const u32 mirror = GSPsxrEyes::s_mirror_textures.load(std::memory_order_relaxed); mirror != 0 && !HangMirror(mirror)) [[unlikely]]
+		return;
+	if (const u32 trims = VR::s_hud_trim_count.load(std::memory_order_acquire); trims != 0 && !m_mirror_draw && !TrimHud(trims)) [[unlikely]]
 		return;
 
 	if (IsBadFrame())
@@ -14805,6 +14808,81 @@ bool GSRendererHW::HangMirror(u32 textures)
 	m_vt.m_filter.mmag = m_vt.m_filter.mmin = m_vt.m_filter.linear = m_vt.m_filter.opt_linear = 1;
 	place();
 	m_prim_overlap = PRIM_OVERLAP_NO;
+	return true;
+}
+
+bool GSRendererHW::TrimHud(u32 count)
+{
+	const GSDrawingContext* context = m_context;
+	if (m_vt.m_primclass != GS_TRIANGLE_CLASS || !PRIM->ABE || context->FRAME.Block() != m_world_fbp || !GSPsxrEyes::Active() ||
+		GSConfig.GetStereoRenderMode() != GSStereoMode::Off || (m_cached_ctx.DepthRead() && !m_vt.m_eq.z))
+		return true;
+	const VR::HudTrim* const trims = VR::s_hud_trims.data();
+	const float z_low = m_vt.m_min.p.z, z_high = m_vt.m_max.p.z;
+	bool any = false;
+	for (u32 i = 0; i < count && !any; i++)
+	{
+		const VR::HudTrim& trim = trims[i];
+		any = z_low >= trim.z[0] && z_high <= trim.z[1] && m_vt.m_max.p.x >= trim.box[0] && m_vt.m_min.p.x < trim.box[2] &&
+		      m_vt.m_max.p.y >= trim.box[1] && m_vt.m_min.p.y < trim.box[3];
+	}
+	if (!any)
+		return true;
+
+	const float ofx = static_cast<float>(static_cast<int>(context->XYOFFSET.OFX)), ofy = static_cast<float>(static_cast<int>(context->XYOFFSET.OFY));
+	const auto x_of = [&](u16 i) { return (static_cast<float>(m_vertex->buff[i].XYZ.X) - ofx) / 16.0f; };
+	const auto y_of = [&](u16 i) { return (static_cast<float>(m_vertex->buff[i].XYZ.Y) - ofy) / 16.0f; };
+	m_hud_moved.assign(m_vertex->next, 0);
+	u32 kept = 0;
+	bool moved = false;
+	// Which of them a triangle is in goes by where the game has it, so all are asked before any vertex moves.
+	for (u32 i = 0; i + 2 < m_index->tail; i += 3)
+	{
+		const std::array<u16, 3> t{m_index->buff[i], m_index->buff[i + 1], m_index->buff[i + 2]};
+		const VR::HudTrim* trim = VR::FindHudTrim(trims, count, (x_of(t[0]) + x_of(t[1]) + x_of(t[2])) / 3.0f,
+			(y_of(t[0]) + y_of(t[1]) + y_of(t[2])) / 3.0f, z_low, z_high);
+		if (trim && !trim->stays)
+			continue;
+		for (const u16 v : t)
+		{
+			if (trim && v < m_hud_moved.size())
+			{
+				m_hud_moved[v] = static_cast<u8>(1 + (trim - trims));
+				moved = true;
+			}
+			m_index->buff[kept++] = v;
+		}
+	}
+	if (kept == m_index->tail && !moved)
+		return true;
+	m_index->tail = kept;
+	if (kept == 0)
+		return false;
+
+	for (u32 i = 0; moved && i < m_hud_moved.size(); i++)
+	{
+		if (!m_hud_moved[i])
+			continue;
+		const VR::HudTrim& trim = trims[m_hud_moved[i] - 1];
+		GSVertex& v = m_vertex->buff[i];
+		v.XYZ.X = static_cast<u16>(std::clamp(static_cast<float>(v.XYZ.X) + trim.move[0] * 16.0f, 0.0f, 65535.0f));
+		v.XYZ.Y = static_cast<u16>(std::clamp(static_cast<float>(v.XYZ.Y) + trim.move[1] * 16.0f, 0.0f, 65535.0f));
+	}
+	float low_x = 1e9f, low_y = 1e9f, high_x = -1e9f, high_y = -1e9f;
+	for (u32 i = 0; i < kept; i++)
+	{
+		const float x = x_of(m_index->buff[i]), y = y_of(m_index->buff[i]);
+		low_x = std::min(low_x, x);
+		low_y = std::min(low_y, y);
+		high_x = std::max(high_x, x);
+		high_y = std::max(high_y, y);
+	}
+	m_vt.m_min.p.x = low_x;
+	m_vt.m_min.p.y = low_y;
+	m_vt.m_max.p.x = high_x;
+	m_vt.m_max.p.y = high_y;
+	m_drawlist.clear();
+	m_prim_overlap = PRIM_OVERLAP_UNKNOW;
 	return true;
 }
 

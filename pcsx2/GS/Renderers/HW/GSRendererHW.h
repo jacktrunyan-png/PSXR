@@ -273,6 +273,9 @@ private:
 	/// The rear view mirror's sprite (GSPsxrEyes::s_mirror_textures) and the frame round it become the mirror hanging in
 	/// the car. False: it is out of the view, and there is nothing to draw.
 	bool HangMirror(u32 textures);
+	/// The pieces of the HUD the profile leaves out or moves (VR/HudTrim.h). False: nothing of the draw is left.
+	bool TrimHud(u32 count);
+	std::vector<u8> m_hud_moved; ///< its scratch: which one moves a vertex
 	bool m_mirror_draw = false; ///< this draw is that mirror: HUD Spacing leaves it
 	u32 m_view_copy_fbp = ~0u;
 	/// Whether the draw is a fade, a backdrop, a video or a border rather than a piece of the HUD: it covers most of the

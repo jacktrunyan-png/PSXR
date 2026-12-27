@@ -152,6 +152,38 @@ SLUS-20824:
       - { address: 0x000F1238, on: 0x00000000, off: 0x00000000 }
       - { address: 0x000F123C, on: 0x3F800000, off: 0x00000000 }
       - { address: 0x001A1658, on: 0x0C03C4C0, off: 0x0C0B5A52 }
+      # PSXR: as a race starts, the driver's own choices are set to the cockpit (MACS 3) and the mirror on (MVRS 1), where the
+      # game keeps them for Circle and L2, which go on working. Called for his car, then before the HUD is made ready.
+      - { address: 0x000F1460, on: 0x27BDFFE0, off: 0x00000000 }
+      - { address: 0x000F1464, on: 0xFFBF0000, off: 0x00000000 }
+      - { address: 0x000F1468, on: 0x0C06A8AC, off: 0x00000000 }
+      - { address: 0x000F1470, on: 0xAFA20008, off: 0x00000000 }
+      - { address: 0x000F1474, on: 0x3C05003A, off: 0x00000000 }
+      - { address: 0x000F1478, on: 0x24A56AE0, off: 0x00000000 }
+      - { address: 0x000F147C, on: 0x24060003, off: 0x00000000 }
+      - { address: 0x000F1480, on: 0x0040382D, off: 0x00000000 }
+      - { address: 0x000F1484, on: 0x0C0CE79A, off: 0x00000000 }
+      - { address: 0x000F1488, on: 0x0000202D, off: 0x00000000 }
+      - { address: 0x000F148C, on: 0x3C05003B, off: 0x00000000 }
+      - { address: 0x000F1490, on: 0x24A50C38, off: 0x00000000 }
+      - { address: 0x000F1494, on: 0x24060001, off: 0x00000000 }
+      - { address: 0x000F1498, on: 0x8FA70008, off: 0x00000000 }
+      - { address: 0x000F149C, on: 0x0C0CE79A, off: 0x00000000 }
+      - { address: 0x000F14A0, on: 0x0000202D, off: 0x00000000 }
+      - { address: 0x000F14A4, on: 0x8FA20008, off: 0x00000000 }
+      - { address: 0x000F14A8, on: 0xDFBF0000, off: 0x00000000 }
+      - { address: 0x000F14AC, on: 0x03E00008, off: 0x00000000 }
+      - { address: 0x000F14B0, on: 0x27BD0020, off: 0x00000000 }
+      - { address: 0x000F14C0, on: 0x27BDFFF0, off: 0x00000000 }
+      - { address: 0x000F14C4, on: 0xFFBF0000, off: 0x00000000 }
+      - { address: 0x000F14C8, on: 0x0C03C518, off: 0x00000000 }
+      - { address: 0x000F14CC, on: 0xAFA40008, off: 0x00000000 }
+      - { address: 0x000F14D0, on: 0x8FA40008, off: 0x00000000 }
+      - { address: 0x000F14D4, on: 0xDFBF0000, off: 0x00000000 }
+      - { address: 0x000F14D8, on: 0x0807337C, off: 0x00000000 }
+      - { address: 0x000F14DC, on: 0x27BD0010, off: 0x00000000 }
+      - { address: 0x0019AEF8, on: 0x0C03C518, off: 0x0C06A8AC }
+      - { address: 0x001CB594, on: 0x0C03C530, off: 0x0C07337C }
       # PenguinScreen2's vr-mods nascar-cage-clip--v1: the roll cage is clipped at the eyes instead of drawn mirrored behind them.
       - { address: 0x00384C28, on: 0x00003738, off: 0x00001158 }
       - { address: 0x00384C2C, on: 0x00003738, off: 0x00001158 }
@@ -961,8 +993,18 @@ SLUS-20824:
       hudAll: true
       # The game's own mirror (L2), from the top of the screen to the bar over the windshield. The windshield's top edge
       # runs from tan (-0.364, 0.238) to (0.951, 0.392) of the straight view: level in the car, turned 22.6 degrees.
-      mirror: { textures: [0x2BC0, 0x2CE0], screen: [228, 19, 411, 75], centre: [0.2, 1.67, 3.48], size: [2.14, 0.70],
+      # Its middle is over the middle of the windshield's two straps.
+      mirror: { textures: [0x2BC0, 0x2CE0], screen: [228, 19, 411, 75], centre: [0.83, 1.67, 3.22], size: [2.14, 0.70],
                 turn: 22.6, takesBack: 4 }
+      # Only the position, the lap and the fuel, whose line goes up under those two. Gone: the map or the car's damage, speed,
+      # rpm, gear and the draft, the cars ahead and behind, the lap times. What pops up in the middle (flags) is left.
+      hudTrim:
+        - { box: [25, 320, 215, 347], z: [20000, 32767], move: [30, -247] }
+        - { box: [0, 262, 215, 432], z: [20000, 32767] }
+        - { box: [385, 340, 615, 405], z: [20000, 32767] }
+        - { box: [445, 10, 625, 140], z: [3309517, 3309517] }
+      # Measured: the car steers by ((x - 0.22) / 0.78) cubed.
+      steer: { dead: 0.22, power: 3, feel: 1.5 }
     # The field of view up and down in degrees, and the picture's height over its width: 3 to 4, measured from what a
     # 12 degree turn does to the cockpit (tan 0.787 across at 0.591 up). PenguinScreen2's figures are a 16:9 picture's.
     lens: { fovAddress: 0x0037F530, aspect: 0.75 }

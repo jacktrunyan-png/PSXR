@@ -1950,6 +1950,7 @@ target_sources(PCSX2 PRIVATE
 	VR/GuestPatch.h
 	VR/GuestRam.cpp
 	VR/GuestRam.h
+	VR/HudTrim.h
 	VR/LensLever.cpp
 	VR/LensLever.h
 	VR/PsxrFrameCalls.cpp
@@ -1958,6 +1959,7 @@ target_sources(PCSX2 PRIVATE
 	VR/PsxrHooks.h
 	VR/PSXRImmersive.cpp
 	VR/PSXRImmersive.h
+	VR/StickCurve.h
 	VR/VRProfileDB.cpp
 	VR/VRProfileDB.h
 	VR/Vu1Patch.cpp

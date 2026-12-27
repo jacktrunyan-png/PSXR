@@ -1028,6 +1028,46 @@ namespace
 				else // the mirror stays where the game puts it
 					Console.WarningFmt("(VR) ProfileDB: Serial '{}': follow's mirror could not be read; leaving it out.", serial);
 			}
+			if (f.has_child("hudTrim") && f["hudTrim"].is_seq())
+			{
+				for (const ryml::ConstNodeRef& t : f["hudTrim"].children())
+				{
+					const auto list = [&](const char* key, float* out, size_t n) {
+						const ryml::csubstr k = ryml::to_csubstr(key);
+						if (!t.is_map() || !t.has_child(k) || !t[k].is_seq() || t[k].num_children() != n)
+							return false;
+						for (size_t i = 0; i < n; i++)
+						{
+							const std::optional<float> v = StringUtil::FromChars<float>(nodeVal(t[k][i]));
+							if (!v.has_value())
+								return false;
+							out[i] = v.value();
+						}
+						return true;
+					};
+					HudTrim trim;
+					trim.stays = t.is_map() && t.has_child("move");
+					if (follow.hud_trims.size() < kHudTrims && list("box", trim.box.data(), 4) && list("z", trim.z.data(), 2) &&
+						(!trim.stays || list("move", trim.move.data(), 2)))
+						follow.hud_trims.push_back(trim);
+					else // that piece stays where the game puts it
+						Console.WarningFmt("(VR) ProfileDB: Serial '{}': a hudTrim could not be read; leaving it out.", serial);
+				}
+			}
+			if (f.has_child("steer"))
+			{
+				const ryml::ConstNodeRef s = f["steer"];
+				const auto number = [&](const char* key) {
+					const ryml::csubstr k = ryml::to_csubstr(key);
+					return s.is_map() && s.has_child(k) ? StringUtil::FromChars<float>(nodeVal(s[k])) : std::nullopt;
+				};
+				const std::optional<float> dead = number("dead"), power = number("power"), feel = number("feel");
+				if (dead.has_value() && power.has_value() && feel.has_value() && dead.value() >= 0.0f && dead.value() < 0.9f &&
+					power.value() >= 0.2f && power.value() <= 6.0f && feel.value() >= 0.2f && feel.value() <= 6.0f)
+					follow.steer = StickCurve{dead.value(), power.value(), feel.value()};
+				else
+					Console.WarningFmt("(VR) ProfileDB: Serial '{}': follow's steer could not be read; leaving it out.", serial);
+			}
 			cam.follow = std::move(follow);
 		}
 

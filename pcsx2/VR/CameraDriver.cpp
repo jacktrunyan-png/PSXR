@@ -12,7 +12,9 @@
 #include "VR/ExecHook.h"
 #include "VR/GuestPatch.h"
 #include "VR/GuestRam.h"
+#include "VR/HudTrim.h"
 #include "VR/LensLever.h"
+#include "VR/StickCurve.h"
 #include "VR/VRProfileDB.h"
 #include "VR/Vu1Patch.h"
 
@@ -1006,6 +1008,8 @@ namespace VR::CameraDriver
 		{
 			GSPsxrEyes::s_hud_rule.store(GSPsxrEyes::kHudUsual, std::memory_order_relaxed);
 			GSPsxrEyes::s_mirror_textures.store(0, std::memory_order_relaxed);
+			s_hud_trim_count.store(0, std::memory_order_relaxed);
+			s_steer_on.store(false, std::memory_order_relaxed);
 			if (s_follow_live)
 			{
 				Console.WriteLnFmt("(VR) follow: the camera is the game's again ({}).", why);
@@ -1060,6 +1064,19 @@ namespace VR::CameraDriver
 			GSPsxrEyes::s_mirror_textures.store(live ? mirror[0] | (mirror[1] << 16) : 0, std::memory_order_release);
 			GSPsxrEyes::s_hud_rule.store(!cam.follow->hud_all ? GSPsxrEyes::kHudUsual : live ? GSPsxrEyes::kHudAll : GSPsxrEyes::kHudNone,
 				std::memory_order_relaxed);
+			const std::vector<HudTrim>& trims = cam.follow->hud_trims;
+			if (live && s_hud_trim_count.load(std::memory_order_relaxed) == 0 &&
+				!std::equal(trims.begin(), trims.end(), s_hud_trims.begin()))
+				std::copy(trims.begin(), trims.end(), s_hud_trims.begin());
+			s_hud_trim_count.store(live ? static_cast<u32>(trims.size()) : 0, std::memory_order_release);
+			const std::optional<StickCurve>& steer = cam.follow->steer;
+			if (steer.has_value())
+			{
+				s_steer_dead.store(steer->dead, std::memory_order_relaxed);
+				s_steer_power.store(steer->power, std::memory_order_relaxed);
+				s_steer_feel.store(steer->feel, std::memory_order_relaxed);
+			}
+			s_steer_on.store(live && steer.has_value(), std::memory_order_release);
 			HoldLens(cam, pose);
 			return live;
 		}

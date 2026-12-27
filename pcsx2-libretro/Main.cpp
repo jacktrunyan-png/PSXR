@@ -37,6 +37,7 @@
 
 #include "libretro.h"
 #include "VR/PSXRImmersive.h" // PSXR Immersive
+#include "VR/StickCurve.h" // PSXR: a game's own steering curve, undone
 
 // PSXR: the experimental view calls (95-96) as PPSSPP's libretro.h has them (and PSXR's host,
 // src/vr/libretro/psxr_libretro_vr.h); 3rdparty/libretro/libretro.h predates them. Stereo 3D tells
@@ -2615,8 +2616,15 @@ RETRO_API void retro_run(void)
 			const s16 ly = input_state_cb(port, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_Y);
 			const s16 rx = input_state_cb(port, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X);
 			const s16 ry = input_state_cb(port, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_Y);
-			pad->Set(PadDualshock2::Inputs::PAD_L_RIGHT, axis(lx, true));
-			pad->Set(PadDualshock2::Inputs::PAD_L_LEFT, axis(lx, false));
+			const auto steer = [pad](float at) {
+				if (!VR::s_steer_on.load(std::memory_order_acquire))
+					return at;
+				const VR::StickCurve curve{VR::s_steer_dead.load(std::memory_order_relaxed), VR::s_steer_power.load(std::memory_order_relaxed),
+					VR::s_steer_feel.load(std::memory_order_relaxed)};
+				return VR::BendStick(curve, at, static_cast<const PadDualshock2*>(pad)->GetAxisScale());
+			};
+			pad->Set(PadDualshock2::Inputs::PAD_L_RIGHT, steer(axis(lx, true)));
+			pad->Set(PadDualshock2::Inputs::PAD_L_LEFT, steer(axis(lx, false)));
 			pad->Set(PadDualshock2::Inputs::PAD_L_DOWN, axis(ly, true));
 			pad->Set(PadDualshock2::Inputs::PAD_L_UP, axis(ly, false));
 			pad->Set(PadDualshock2::Inputs::PAD_R_RIGHT, axis(rx, true));

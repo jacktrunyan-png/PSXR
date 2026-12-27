@@ -305,6 +305,13 @@ TEST_F(DirectLookProfile, NascarFollowsInTheCockpitOnly)
 	EXPECT_EQ(cam.follow->mirror_textures[1], 0x2CE0u);
 	EXPECT_EQ(cam.follow->mirror.screen[2], 411.0f);
 	EXPECT_GT(cam.follow->mirror.width, cam.follow->mirror.height);
+	ASSERT_EQ(cam.follow->hud_trims.size(), 4u);
+	EXPECT_TRUE(cam.follow->hud_trims[0].stays);
+	EXPECT_EQ(cam.follow->hud_trims[0].move[1], -247.0f);
+	EXPECT_FALSE(cam.follow->hud_trims[1].stays);
+	EXPECT_EQ(cam.follow->hud_trims[3].z[1], 3309517.0f);
+	ASSERT_TRUE(cam.follow->steer.has_value());
+	EXPECT_EQ(cam.follow->steer.value(), (VR::StickCurve{0.22f, 3.0f, 1.5f}));
 	ASSERT_EQ(cam.follow->when.size(), 2u);
 	EXPECT_TRUE(cam.follow->when[0].is_chain);
 	EXPECT_EQ(cam.follow->when[0].pointer_addr, 0x0040011Cu);
@@ -312,7 +319,7 @@ TEST_F(DirectLookProfile, NascarFollowsInTheCockpitOnly)
 	ASSERT_EQ(cam.matrix_writes.size(), 1u);
 	EXPECT_EQ(cam.matrix_writes[0].when, cam.follow->when);
 	EXPECT_EQ(cam.guards.size(), 7u);
-	EXPECT_EQ(cam.silence.size(), 805u);
+	EXPECT_EQ(cam.silence.size(), 835u);
 	ASSERT_EQ(cam.vu1.size(), 2u);
 	EXPECT_EQ(cam.vu1[0].code.micro, 0x3738u);
 	EXPECT_EQ(cam.vu1[0].match.size(), 12u);
@@ -324,6 +331,36 @@ TEST_F(DirectLookProfile, NascarFollowsInTheCockpitOnly)
 	ASSERT_TRUE(cam.lens.has_value());
 	EXPECT_NEAR(cam.lens->aspect, 0.75f, 1e-6f);
 	EXPECT_EQ(LensConstant(cam.lens_lever.value(), 0.1f), 40.0f);
+}
+
+// ---- Pieces of the HUD left out or moved (HudTrim.h), and a game's steering curve undone (StickCurve.h). ----
+
+TEST_F(DirectLookProfile, NascarKeepsPositionLapAndFuel)
+{
+	const std::vector<VR::HudTrim>& t = ProfileDB::Lookup("SLUS-20824", 0x612542D0)->camera->follow->hud_trims;
+	const auto at = [&](float x, float y, float z) { return VR::FindHudTrim(t.data(), static_cast<u32>(t.size()), x, y, z, z); };
+	EXPECT_EQ(at(120.0f, 40.0f, 30855.0f), nullptr); // position and lap
+	EXPECT_EQ(at(320.0f, 98.0f, 30855.0f), nullptr); // a message
+	ASSERT_NE(at(120.0f, 333.0f, 30855.0f), nullptr); // fuel
+	EXPECT_TRUE(at(120.0f, 333.0f, 30855.0f)->stays);
+	for (const float y : {280.0f, 314.0f, 353.0f, 385.0f, 414.0f}) // speed, rpm, gear, draft, the cars round him
+	{
+		ASSERT_NE(at(120.0f, y, 30855.0f), nullptr);
+		EXPECT_FALSE(at(120.0f, y, 30855.0f)->stays);
+	}
+	ASSERT_NE(at(500.0f, 380.0f, 30855.0f), nullptr); // lap times
+	ASSERT_NE(at(531.0f, 76.0f, 3309517.0f), nullptr); // the map
+	EXPECT_EQ(at(531.0f, 76.0f, 1271.0f), nullptr); // the world behind it
+}
+
+TEST(StickCurve, TheGameSteersByTheCurveWanted)
+{
+	const VR::StickCurve c{0.22f, 3.0f, 1.5f};
+	const auto game = [](float pad) { return std::pow(std::max((std::min(pad * 1.33f, 1.0f) - 0.22f) / 0.78f, 0.0f), 3.0f); };
+	EXPECT_EQ(VR::BendStick(c, 0.0f, 1.33f), 0.0f);
+	for (const float at : {0.05f, 0.25f, 0.5f, 0.75f, 1.0f})
+		EXPECT_NEAR(game(VR::BendStick(c, at, 1.33f)), std::pow(at, 1.5f), 1e-3f);
+	EXPECT_NEAR(VR::BendStick({}, 0.4f, 1.0f), 0.4f, 1e-6f); // a game with no curve
 }
 
 // ---- The rear view mirror hangs in the car (MirrorPlace.h). ----

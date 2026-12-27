@@ -8,7 +8,9 @@
 
 #pragma once
 
+#include "VR/HudTrim.h"
 #include "VR/MirrorPlace.h"
+#include "VR/StickCurve.h"
 #include "common/Pcsx2Types.h"
 
 #include <limits>
@@ -251,6 +253,11 @@ namespace VR::ProfileDB
 		std::array<u32, 2> mirror_textures{};
 		MirrorShape mirror;
 		u32 mirror_takes_back = 0;
+		/// `hudTrim: [{ box, z, move? }]`: pieces of the HUD that are left out, or moved, while the head turns the camera
+		/// (HudTrim.h).
+		std::vector<HudTrim> hud_trims;
+		/// `steer: { dead, power, feel }`: the game's own curve of the left stick, and the one wanted (StickCurve.h).
+		std::optional<StickCurve> steer;
 	};
 
 	struct CameraCodeHook
