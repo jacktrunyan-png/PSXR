@@ -21,6 +21,12 @@ SLUS-20919:
     scenes:
       - { when: { address: 0x00CB8534, equals: 1, width: 1 }, convergence: 16.0, label: menu }
   camera:
+    # PSXR: the camera's lens flare (circles over the picture near the sun) is not drawn: the call for each such light
+    # (0x001965B0) in the lights' routine 0x00197250. The stadium lights' own sparkle is the call before it.
+    guards:
+      - { address: 0x0019738C, equals: 0x0260302D, width: 4 }
+    silence:
+      - { address: 0x00197388, on: 0x00000000, off: 0x0C06596C }
     padLook: { maxLookDeg: 18, engageDeg: 6, releaseDeg: 4, curve: 1.6, stickFloor: 0.4016 }
     directLook:
       aim:  { hook: 0x001EA2C8, expect: 0x27A20090, direction: fp, axes: both, yawSign: 1, pitchSign: 1, maxYawDeg: 180, maxPitchDeg: 85 }

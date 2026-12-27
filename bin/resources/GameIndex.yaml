@@ -69229,7 +69229,7 @@ SLUS-20919:
   region: "NTSC-U"
   compat: 5
   gsHWFixes:
-    backThread: 1 # PSXR: one GS thread is nearly full during plays; two hold 60.
+    backThread: 2 # PSXR: one GS thread is nearly full during plays; two hold 60.
 SLUS-20920:
   name: "ESPN - NBA 2K5"
   region: "NTSC-U"

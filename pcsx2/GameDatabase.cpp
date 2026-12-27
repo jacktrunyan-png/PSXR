@@ -1119,7 +1119,8 @@ void GameDatabaseSchema::GameEntry::applyGSHardwareFixes(
 			case GSHWFixId::BackThread:
 			{
 				// A recommendation, not an order: it can turn the split on, never off, and only on a host with the cores for it.
-				if (value != 0 && !config.BackThread && VMManager::Internal::CanSplitGS())
+				// PSXR: 2 also turns it on where every core is a fast one (Quest 3S: six), which CanSplitGS turns down.
+				if (value != 0 && !config.BackThread && (value == 2 || VMManager::Internal::CanSplitGS()))
 					config.BackThread = true;
 			}
 			break;

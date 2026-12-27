@@ -204,6 +204,18 @@ TEST_F(DirectLookProfile, HeadLooksAllAroundWithinTheLimits)
 	EXPECT_EQ(CameraDriver::PlanLook(dl, std::nanf(""), 0.0f).yaw_rad, 0.0f);
 }
 
+TEST_F(DirectLookProfile, LensFlareIsLeftOut)
+{
+	const ProfileDB::CameraProfile& cam = Nfl();
+	ASSERT_EQ(cam.guards.size(), 1u);
+	EXPECT_EQ(cam.guards[0].ee_address, 0x0019738Cu);
+	EXPECT_EQ(cam.guards[0].equals, 0x0260302Du);
+	ASSERT_EQ(cam.silence.size(), 1u);
+	EXPECT_EQ(cam.silence[0].ee_address, 0x00197388u);
+	EXPECT_EQ(cam.silence[0].value_on, 0u);
+	EXPECT_EQ(cam.silence[0].value_off, 0x0C06596Cu);
+}
+
 TEST_F(DirectLookProfile, ScoreBugIsShownInFirstPersonOnly)
 {
 	const ProfileDB::CameraDirectLook& dl = Nfl().direct_look.value();
