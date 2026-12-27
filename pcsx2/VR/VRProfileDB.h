@@ -193,7 +193,8 @@ namespace VR::ProfileDB
 	{
 		u32 address = 0;
 		std::vector<std::pair<float, float>> pairs; ///< the lever's value, the field of view across in degrees
-		float k = 0.0f;                             ///< value times tan(half of it), from the pairs (FitLens)
+		bool angle = false;                         ///< `model: angle`: the value is the field of view up and down, degrees
+		float k = 0.0f; ///< from the pairs (FitLens): value times tan(half of it); `angle`: tan(across) over tan(up)
 		std::vector<CameraGuard> when;
 	};
 
@@ -217,6 +218,29 @@ namespace VR::ProfileDB
 		u32 ee_address = 0;
 		u32 value_on = 0;
 		u32 value_off = 0;
+	};
+
+	/// PSXR: `vu1: - { micro, words, match: [{ micro, words }] }`: code for VU1's program memory, written once every
+	/// `match` is there (VR/Vu1Patch.h). Byte addresses; `words` in pairs, lower then upper.
+	struct CameraVu1Patch
+	{
+		struct Code
+		{
+			u32 micro = 0;
+			std::vector<u32> words;
+		};
+		Code code;
+		std::vector<Code> match;
+	};
+
+	/// PSXR: `follow: { when, counter, frameAge }`, for a game whose matrixWrites turn only some of its cameras. While
+	/// `when` holds and `counter` (a word the profile's cave adds one to each time it turns the camera) moves, frames
+	/// are shown where the head was; otherwise on the screen. `frameAge`: vsyncs from a turn to its frame.
+	struct CameraFollow
+	{
+		std::vector<CameraGuard> when;
+		u32 counter_address = 0;
+		u32 frame_age = 2;
 	};
 
 	struct CameraCodeHook
@@ -243,10 +267,12 @@ namespace VR::ProfileDB
 		std::optional<CameraBase> base;
 		std::vector<CameraGuard> guards;
 		std::vector<CameraSilence> silence;
+		std::vector<CameraVu1Patch> vu1;    // PSXR
+		std::optional<CameraFollow> follow; // PSXR
 		std::vector<CameraCodeHook> code_hooks;
 		bool requires_world_projection = false;
 		std::optional<CameraDirectLook> direct_look;
-		std::optional<LensLever> lens_lever; // PSXR: from the profile's fov block, with direct_look only
+		std::optional<LensLever> lens_lever; // PSXR: from the profile's fov block, with direct_look or follow
 		// PSXR: blocks of PenguinScreen2's camera that this port does not drive (padLook, a directLook it can't).
 		std::vector<std::string> not_ported;
 

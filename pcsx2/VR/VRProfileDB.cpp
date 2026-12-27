@@ -567,6 +567,44 @@ namespace
 	}
 
 	// PSXR: camera.lens (see CameraLens).
+	// PSXR: camera.vu1. False: something in it isn't right, and nothing of it may be used.
+	bool parseVu1(const ryml::ConstNodeRef& list, std::vector<VR::ProfileDB::CameraVu1Patch>& out)
+	{
+		using Code = VR::ProfileDB::CameraVu1Patch::Code;
+		constexpr u32 micro_bytes = 0x4000;
+		const auto code = [&](const ryml::ConstNodeRef& n, Code& c) {
+			if (!n.is_map() || !n.has_child("micro") || !n.has_child("words") || !n["words"].is_seq())
+				return false;
+			const std::optional<u32> at = parseHexU32(nodeVal(n["micro"]));
+			for (const ryml::ConstNodeRef& w : n["words"].children())
+			{
+				const std::optional<u32> word = parseHexU32(nodeVal(w));
+				if (!word.has_value())
+					return false;
+				c.words.push_back(word.value());
+			}
+			c.micro = at.value_or(micro_bytes);
+			return (c.micro & 7) == 0 && !c.words.empty() && (c.words.size() & 1) == 0 && c.words.size() * 4 <= micro_bytes &&
+			       c.micro + c.words.size() * 4 <= micro_bytes;
+		};
+		if (!list.is_seq())
+			return false;
+		for (const ryml::ConstNodeRef& n : list.children())
+		{
+			VR::ProfileDB::CameraVu1Patch p;
+			if (!code(n, p.code) || !n.has_child("match") || !n["match"].is_seq() || n["match"].num_children() == 0)
+				return false;
+			for (const ryml::ConstNodeRef& m : n["match"].children())
+			{
+				Code& c = p.match.emplace_back();
+				if (!code(m, c) || (c.micro < p.code.micro + p.code.words.size() * 4 && p.code.micro < c.micro + c.words.size() * 4))
+					return false;
+			}
+			out.push_back(std::move(p));
+		}
+		return true;
+	}
+
 	void parseLens(const std::string_view serial, const ryml::ConstNodeRef& n, VR::ProfileDB::CameraProfile& cam)
 	{
 		using namespace VR::ProfileDB;
@@ -753,11 +791,14 @@ namespace
 				const bool plain = !n.has_child("base") && !n.has_child("rates") &&
 				                   (!n.has_child("encoding") || StringUtil::compareNoCase(text(n, "encoding"), "f32"));
 				if (!plain || !address.has_value() || !inMainRam(address.value(), 4) || (address.value() & 3) != 0 ||
-					!n.has_child("calibration") || !StringUtil::compareNoCase(text(n["calibration"], "model"), "invtan") ||
+					!n.has_child("calibration") ||
+					(!StringUtil::compareNoCase(text(n["calibration"], "model"), "invtan") &&
+						!StringUtil::compareNoCase(text(n["calibration"], "model"), "angle")) ||
 					!n["calibration"].has_child("pairs") || !n["calibration"]["pairs"].is_seq())
 					continue;
 				VR::ProfileDB::LensLever lever;
 				lever.address = address.value();
+				lever.angle = StringUtil::compareNoCase(text(n["calibration"], "model"), "angle");
 				bool pairs_ok = true;
 				for (const ryml::ConstNodeRef& p : n["calibration"]["pairs"].children())
 				{
@@ -926,6 +967,34 @@ namespace
 			}
 		}
 
+		if (cnode.has_child("vu1"))
+		{
+			// Half of these would leave the game's tables pointing at nothing: all of the block or none.
+			if (!parseVu1(cnode["vu1"], cam.vu1))
+			{
+				Console.WarningFmt("(VR) ProfileDB: Serial '{}' camera block DROPPED: a vu1 entry could not be read.", serial);
+				return std::nullopt;
+			}
+		}
+
+		if (cnode.has_child("follow"))
+		{
+			const ryml::ConstNodeRef& f = cnode["follow"];
+			CameraFollow follow;
+			const std::optional<u32> counter = f.is_map() && f.has_child("counter") ? parseAddress(nodeVal(f["counter"])) : std::nullopt;
+			const std::optional<u32> age = f.is_map() && f.has_child("frameAge") ? StringUtil::FromChars<u32>(nodeVal(f["frameAge"])) : std::nullopt;
+			if (!counter.has_value() || !inMainRam(counter.value(), 4) || (counter.value() & 3) != 0 || !age.has_value() ||
+				age.value() > CameraDirectLook::kMaxFrameAge || !readGateList(serial, f, "when", "follow when-guard", follow.when).empty() ||
+				follow.when.empty())
+			{
+				Console.WarningFmt("(VR) ProfileDB: Serial '{}' camera block DROPPED: follow needs when, a counter and a frameAge.", serial);
+				return std::nullopt;
+			}
+			follow.counter_address = counter.value();
+			follow.frame_age = age.value();
+			cam.follow = std::move(follow);
+		}
+
 		if (cnode.has_child("codeHooks") && cnode["codeHooks"].is_seq())
 		{
 			const auto readReg = [&](const ryml::ConstNodeRef& n, const char* key, u8& dst) {
@@ -1056,7 +1125,7 @@ namespace
 			}
 			if (node.has_child("camera") && node["camera"].is_map())
 				p.camera = parseCamera(p.serial, node["camera"]);
-			if (p.camera.has_value() && p.camera->direct_look.has_value() && node.has_child("fov"))
+			if (p.camera.has_value() && (p.camera->direct_look.has_value() || p.camera->follow.has_value()) && node.has_child("fov"))
 				p.camera->lens_lever = parseLensLever(p.serial, node["fov"]);
 			std::string key = StringUtil::toLower(serial);
 			if (s_profiles.count(key))

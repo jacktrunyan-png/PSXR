@@ -75,7 +75,7 @@ jobs:
         run: |
           export LD_LIBRARY_PATH="$PWD/.deps/lib"
           "$(find build-tests -name recompiler_tests -type f | head -1)" --gtest_filter='EeRecExecHook.*'
-          "$(find build-tests -name core_test -type f | head -1)" --gtest_filter='DirectLook*'
+          "$(find build-tests -name core_test -type f | head -1)" --gtest_filter='DirectLook*:Vu1Patch.*'
       - name: The rest of the EE recompiler
         if: always()
         run: |

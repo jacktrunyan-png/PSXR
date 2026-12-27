@@ -8,6 +8,7 @@
 #include "VUmicro.h"
 #include "Vif_Dma.h"
 #include "Vif_Dynarec.h"
+#include "VR/Vu1Patch.h"
 
 #define vifOp(vifCodeName) _vifT int vifCodeName(int pass, const u32* data)
 #define pass1 if (pass == 0)
@@ -316,6 +317,10 @@ static __fi void _vifCode_MPG(int idx, u32 addr, const u32* data, int size)
 
 	vifExecQueue(idx);
 
+	// PSXR: a VR profile's code beside the game's (VR/Vu1Patch.h). `data` and `size` move on below.
+	const u32* const upload = data;
+	const u32 upload_bytes = static_cast<u32>(size) * 4;
+
 	if (idx && THREAD_VU1)
 	{
 		if ((addr + size * 4) > vuMemSize)
@@ -331,6 +336,7 @@ static __fi void _vifCode_MPG(int idx, u32 addr, const u32* data, int size)
 			vu1Thread.WriteMicroMem(addr, (u8*)data, size * 4);
 			vifX.tag.addr += size * 4;
 		}
+		VR::Vu1Patch::OnUpload(addr, upload, upload_bytes);
 		return;
 	}
 
@@ -369,6 +375,8 @@ static __fi void _vifCode_MPG(int idx, u32 addr, const u32* data, int size)
 
 		vifX.tag.addr += size * 4;
 	}
+	if (idx)
+		VR::Vu1Patch::OnUpload(addr, upload, upload_bytes);
 }
 
 vifOp(vifCode_MPG)

@@ -8,6 +8,7 @@
 #include "VR/ExecHook.h"
 #include "VR/LensLever.h"
 #include "VR/VRProfileDB.h"
+#include "VR/Vu1Patch.h"
 
 #include "Config.h"
 
@@ -287,4 +288,60 @@ TEST_F(DirectLookProfile, LensIsHeldInFirstPersonAndHandedBack)
 	for (int i = 0; i < 6; i++)
 		EXPECT_FALSE(hold.Step(lever, 0.0f, ram));
 	EXPECT_EQ(ram.F(lever.address), 24.0f);
+}
+
+// ---- NASCAR Thunder 2004: the cockpit alone follows the head (camera.follow), with code beside VU1's programs. ----
+
+TEST_F(DirectLookProfile, NascarFollowsInTheCockpitOnly)
+{
+	const ProfileDB::Profile* p = ProfileDB::Lookup("SLUS-20824", 0x612542D0);
+	ASSERT_TRUE(p && p->camera.has_value());
+	const ProfileDB::CameraProfile& cam = p->camera.value();
+	ASSERT_TRUE(cam.follow.has_value());
+	EXPECT_EQ(cam.follow->counter_address, 0x000F1240u);
+	ASSERT_EQ(cam.follow->when.size(), 2u);
+	EXPECT_TRUE(cam.follow->when[0].is_chain);
+	EXPECT_EQ(cam.follow->when[0].pointer_addr, 0x0040011Cu);
+	EXPECT_EQ(cam.follow->when[0].offset, 0x9C);
+	ASSERT_EQ(cam.matrix_writes.size(), 1u);
+	EXPECT_EQ(cam.matrix_writes[0].when, cam.follow->when);
+	EXPECT_EQ(cam.guards.size(), 7u);
+	EXPECT_EQ(cam.silence.size(), 805u);
+	ASSERT_EQ(cam.vu1.size(), 2u);
+	EXPECT_EQ(cam.vu1[0].code.micro, 0x3738u);
+	EXPECT_EQ(cam.vu1[0].match.size(), 12u);
+	EXPECT_EQ(cam.vu1[1].code.micro, 0x3C10u);
+	// 55 degrees up and down is 85.57 across; a wider view than was measured stays at the widest.
+	ASSERT_TRUE(cam.lens_lever.has_value());
+	EXPECT_NEAR(LensConstant(cam.lens_lever.value(), std::tan(85.57f * 0.5f * kDeg)), 55.0f, 0.1f);
+	EXPECT_EQ(LensConstant(cam.lens_lever.value(), 5.0f), 75.0f);
+	EXPECT_EQ(LensConstant(cam.lens_lever.value(), 0.1f), 40.0f);
+}
+
+TEST(Vu1Patch, IsWrittenOnlyBesideTheProgramsItBelongsTo)
+{
+	std::vector<ProfileDB::CameraVu1Patch> list(1);
+	list[0].code = {0x3F00, {1, 2, 3, 4}};
+	list[0].match = {{0x0100, {5, 6}}, {0x3FF8, {7, 8}}};
+	std::vector<u8> micro(Vu1Patch::kMicroBytes);
+	Vu1Patch::Tracker t;
+	EXPECT_TRUE(t.Due().empty());
+	t.Start(&list, micro.data());
+	EXPECT_TRUE(t.Due().empty());
+	const u32 first[2] = {5, 6};
+	t.Store(0x0100, first, 8);
+	EXPECT_TRUE(t.Due().empty()); // half of them
+	const u32 wraps[4] = {7, 8, 9, 10};
+	t.Store(0x3FF8, wraps, 16); // over the end, to 0
+	ASSERT_EQ(t.Due().size(), 1u);
+	t.Commit(list[0]);
+	EXPECT_TRUE(t.Due().empty());
+	// The game's next upload over it: again.
+	const u32 over[2] = {};
+	t.Store(0x3F08, over, 8);
+	EXPECT_EQ(t.Due().size(), 1u);
+	t.Store(0x0100, over, 8); // other programs now
+	EXPECT_TRUE(t.Due().empty());
+	t.Stop();
+	EXPECT_FALSE(t.Active());
 }

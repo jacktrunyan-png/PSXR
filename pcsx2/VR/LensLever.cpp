@@ -38,7 +38,10 @@ namespace VR
 		{
 			if (!std::isfinite(constant) || !(constant > 0.0f) || !(deg > 1.0f && deg < 179.0f))
 				return false;
-			sum += static_cast<double>(constant) * HalfTan(deg);
+			if (lever.angle && !(constant < 179.0f))
+				return false;
+			sum += lever.angle ? static_cast<double>(HalfTan(deg)) / HalfTan(constant) :
+			                     static_cast<double>(constant) * HalfTan(deg);
 		}
 		lever.k = static_cast<float>(sum / static_cast<double>(lever.pairs.size()));
 		return std::isfinite(lever.k) && lever.k > 0.0f;
@@ -52,7 +55,8 @@ namespace VR
 			lo = std::min(lo, pair.first);
 			hi = std::max(hi, pair.first);
 		}
-		return std::clamp(lever.k / half_tan, lo, hi);
+		const float value = lever.angle ? std::atan(half_tan / lever.k) * (360.0f / 3.14159265358979323846f) : lever.k / half_tan;
+		return std::clamp(value, lo, hi);
 	}
 
 	bool LensHold::Step(const ProfileDB::LensLever& lever, float half_tan, MemoryInterface& mem)

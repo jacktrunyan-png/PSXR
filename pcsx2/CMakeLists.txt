@@ -1960,6 +1960,8 @@ target_sources(PCSX2 PRIVATE
 	VR/PSXRImmersive.h
 	VR/VRProfileDB.cpp
 	VR/VRProfileDB.h
+	VR/Vu1Patch.cpp
+	VR/Vu1Patch.h
 )
 
 if(APPLE OR BSD)

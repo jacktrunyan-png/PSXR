@@ -14,6 +14,7 @@
 #include "VR/GuestRam.h"
 #include "VR/LensLever.h"
 #include "VR/VRProfileDB.h"
+#include "VR/Vu1Patch.h"
 
 #include "GS/Renderers/Common/GSPsxrEyes.h"
 #include "Memory.h"
@@ -891,8 +892,18 @@ namespace VR::CameraDriver
 			s_status.tracking = armed && tracking;
 			s_status.serial = serial;
 			s_status.has_profile = profile && profile->camera.has_value();
-			s_status.look = s_status.has_profile && profile->camera->direct_look.has_value();
-			s_status.look_frame_age = s_status.look ? profile->camera->direct_look->frame_age : 0;
+			s_status.look = false;
+			s_status.look_frame_age = 0;
+			if (s_status.has_profile && profile->camera->direct_look.has_value())
+			{
+				s_status.look = true;
+				s_status.look_frame_age = profile->camera->direct_look->frame_age;
+			}
+			else if (s_status.has_profile && profile->camera->follow.has_value())
+			{
+				s_status.look = true;
+				s_status.look_frame_age = profile->camera->follow->frame_age;
+			}
 			s_status.drivable = s_status.has_profile && CanDrive(profile->camera.value());
 			s_status.has_scale = s_status.drivable && profile->camera->lens.has_value() &&
 			                     profile->camera->lens->units_per_metre > 0.0f;
@@ -964,6 +975,78 @@ namespace VR::CameraDriver
 			s_lens_hold.Forget();
 			Console.WriteLn(back ? "(VR) directLook: the game has its own lens back." :
 			                       "(VR) directLook: the lens is the game's own again.");
+		}
+
+		// The lens the profile's fov block holds to the headset's view, while the guards of its scene hold.
+		void HoldLens(const ProfileDB::CameraProfile& cam, const HeadSnapshot& pose)
+		{
+			if (!cam.lens_lever.has_value())
+				return;
+			EEMemoryInterface ee;
+			const bool was = s_lens_hold.Held();
+			const bool held = s_lens_hold.Step(cam.lens_lever.value(), pose.view_tan * kLensMargin, ee);
+			if (held && !was)
+				Console.WriteLnFmt("(VR) directLook: the game's lens {:.2f} is held at {:.2f} for the headset's view.",
+					s_lens_hold.Game(), s_lens_hold.Written());
+			else if (was && !held)
+				Console.WriteLn("(VR) directLook: the game has its own lens back.");
+		}
+
+		// ---- PSXR: camera.follow: a take for each vsync of a game whose cave turns only some cameras. The EE thread. ----
+		constexpr u64 kFollowQuietVsyncs = 6; // a picture every second vsync, and one it took too long over
+		Take s_follow_take;                   // what the game's camera turned by last
+		u32 s_follow_count = 0;
+		u64 s_follow_moved_vsync = 0;
+		bool s_follow_live = false;
+		float s_follow_written[2] = {}; // yaw and pitch in the cell since the last vsync, after the profile's limits
+
+		void EndFollow(const char* why)
+		{
+			if (s_follow_live)
+			{
+				Console.WriteLnFmt("(VR) follow: the camera is the game's again ({}).", why);
+				for (u32 i = 0; i <= ProfileDB::CameraDirectLook::kMaxFrameAge; i++)
+					StoreTake({});
+			}
+			s_follow_live = false;
+			s_follow_moved_vsync = 0;
+			s_follow_take = {};
+		}
+
+		// `written`: the head in the cell until now (0: none); `on`: the scene is one the head turns. True: tracked.
+		bool ApplyFollow(const ProfileDB::CameraProfile& cam, u32 written, bool on, const HeadSnapshot& pose)
+		{
+			const u32 count = memRead32(cam.follow->counter_address);
+			if (count != s_follow_count)
+			{
+				s_follow_count = count;
+				Take t;
+				if (written && GameLens(cam, &t.fov_tan_h, &t.fov_tan_v))
+				{
+					t.serial = written;
+					t.units_per_metre = cam.lens->units_per_metre;
+					t.depth_near = cam.lens->depth_near;
+					t.turned = true;
+					t.yaw_rad = s_follow_written[0];
+					t.pitch_rad = s_follow_written[1];
+					s_follow_moved_vsync = s_vsync_counter;
+				}
+				s_follow_take = t;
+			}
+			const bool live = on && s_follow_take.serial && s_follow_moved_vsync &&
+			                  s_vsync_counter - s_follow_moved_vsync <= kFollowQuietVsyncs;
+			if (live != s_follow_live)
+			{
+				s_follow_live = live;
+				if (live)
+					Console.WriteLnFmt("(VR) follow: the head turns the game's camera; lens tan {:.3f} x {:.3f}.",
+						s_follow_take.fov_tan_h, s_follow_take.fov_tan_v);
+				else
+					Console.WriteLn("(VR) follow: the camera is the game's again.");
+			}
+			StoreTake(live ? s_follow_take : Take{});
+			HoldLens(cam, pose);
+			return live;
 		}
 
 		// `restore`: guest memory is still the game's, so the lens can go back.
@@ -1089,17 +1172,7 @@ namespace VR::CameraDriver
 			const LookAngles look = PlanLook(dl, e.yaw, e.pitch);
 			ExecHook::SetHead({look.yaw_rad, look.pitch_rad, pose.serial, true});
 
-			if (cam.lens_lever.has_value())
-			{
-				EEMemoryInterface ee;
-				const bool was = s_lens_hold.Held();
-				const bool held = s_lens_hold.Step(cam.lens_lever.value(), pose.view_tan * kLensMargin, ee);
-				if (held && !was)
-					Console.WriteLnFmt("(VR) directLook: the game's lens {:.2f} is held at {:.2f} for the headset's view.",
-						s_lens_hold.Game(), s_lens_hold.Written());
-				else if (was && !held)
-					Console.WriteLn("(VR) directLook: the game has its own lens back.");
-			}
+			HoldLens(cam, pose);
 			return live;
 		}
 	}
@@ -1138,6 +1211,8 @@ namespace VR::CameraDriver
 			s_pullback_written.clear();
 			s_lens_hold.Forget(); // PSXR: BeforeStateSave put the game's own lens in the state
 			s_look_turned_vsync = 0;
+			EndFollow("a state was loaded");
+			Vu1Patch::Forget();
 		}
 		if (s_look_forget.exchange(false, std::memory_order_acq_rel))
 			ReleaseLook("another game", false);
@@ -1153,6 +1228,8 @@ namespace VR::CameraDriver
 			s_base.valid = false;
 			ResetDeltaState();
 			ReleaseLook("no game running", false);
+			EndFollow("no game running");
+			Vu1Patch::Forget();
 			PublishStatus({}, nullptr, false, 0);
 			return;
 		}
@@ -1172,6 +1249,8 @@ namespace VR::CameraDriver
 				RestoreAll();
 			}
 			ReleaseLook("this game has no profile", vm_state == VMState::Running);
+			EndFollow("another game");
+			Vu1Patch::Keep(nullptr);
 			s_base.valid = false;
 			ResetDeltaState(vm_state != VMState::Running);
 			PublishStatus(serial, profile, false, 0);
@@ -1224,12 +1303,15 @@ namespace VR::CameraDriver
 			if (vm_state == VMState::Running)
 				RestoreAll();
 			ReleaseLook(!switched_on ? "Immersive off" : !pose.valid ? "no head pose" : "the camera driver is off", true);
+			EndFollow(!switched_on ? "Immersive off" : "the camera driver is off");
+			Vu1Patch::Keep(nullptr);
 			ResetDeltaState(vm_state != VMState::Running);
 			PublishStatus(serial, profile, false, 0);
 			return;
 		}
 
 		BuildHookList(cam);
+		Vu1Patch::Keep(&cam.vu1); // before the words that send the game's programs there
 		s_patches.Arm(patch_mem, cam.silence, s_hook_list, s_vsync_counter);
 
 		const std::optional<u32> base = GetBase(cam, crc);
@@ -1294,6 +1376,21 @@ namespace VR::CameraDriver
 			written++;
 		}
 
+		// PSXR: camera.follow, after the cell has this vsync's head: what the game took since the last one.
+		bool followed = false;
+		if (cam.follow.has_value())
+		{
+			const bool on = GuardListPass(cam.follow->when);
+			followed = ApplyFollow(cam, prev_written, on, pose);
+			s_follow_written[0] = s_follow_written[1] = 0.0f;
+			if (on && !cam.matrix_writes.empty())
+			{
+				const MatrixHeadBaseline& put = s_mat_prev[0]; // what the first op's limits left of the head's turn
+				s_follow_written[0] = put.view_has[0] ? put.last_view[0] : euler.yaw;
+				s_follow_written[1] = put.view_has[1] ? put.last_view[1] : euler.pitch;
+			}
+		}
+
 		// PSXR: camera.headBasis.
 		for (const ProfileDB::CameraHeadBasisOp& op : cam.head_basis)
 		{
@@ -1334,10 +1431,14 @@ namespace VR::CameraDriver
 		}
 		if (cam.direct_look.has_value())
 			tracking = ApplyLook(cam, euler, pose);
+		else if (cam.follow.has_value())
+			tracking = followed;
 		else if (took && prev_written)
 			NoteTake(prev_written, cam, prev_lens_scale);
-		if (!cam.direct_look.has_value())
+		if (!cam.direct_look.has_value() && !cam.follow.has_value())
 			ReleaseLook("another game", false);
+		if (!cam.follow.has_value())
+			EndFollow("another game");
 		PublishStatus(serial, profile, true, written, tracking);
 	}
 

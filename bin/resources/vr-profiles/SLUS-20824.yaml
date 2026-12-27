@@ -30,6 +30,11 @@ SLUS-20824:
     guards:
       - { address: 0x001A1654, equals: 0xC7AE0018, width: 4 }
       - { address: 0x001A165C, equals: 0xC7AC0010, width: 4 }
+      - { address: 0x0022733C, equals: 0x3C020038, width: 4 }
+      - { address: 0x00227344, equals: 0x24424C28, width: 4 }
+      - { address: 0x00217E4C, equals: 0xAE260024, width: 4 }
+      - { address: 0x002180F8, equals: 0x0C095E92, width: 4 }
+      - { address: 0x00256414, equals: 0x26100002, width: 4 }
     matrixWrites:
       - address: 0x000F1200
         compose: anchored
@@ -39,6 +44,9 @@ SLUS-20824:
         axisSignRoll: 0
         yawMin: -90
         yawMax: 90
+        when: 
+          - { pointer: 0x0040011C, offset: 0x9C, equals: 3, width: 4 }
+          - { address: 0x003770AC, equals: 0, width: 4 }
     silence:
       - { address: 0x000F1300, on: 0x3C09000F, off: 0x00000000 }
       - { address: 0x000F1304, on: 0x35291200, off: 0x00000000 }
@@ -122,8 +130,11 @@ SLUS-20824:
       - { address: 0x000F143C, on: 0x46085C02, off: 0x00000000 }
       - { address: 0x000F1440, on: 0x46107BC0, off: 0x00000000 }
       - { address: 0x000F1444, on: 0xE50F0028, off: 0x00000000 }
-      - { address: 0x000F1448, on: 0x080B5A52, off: 0x00000000 }
-      - { address: 0x000F144C, on: 0x00000000, off: 0x00000000 }
+      # PSXR: a count of the times it ran (0x000F1240), then back to the game.
+      - { address: 0x000F1448, on: 0x8D220040, off: 0x00000000 }
+      - { address: 0x000F144C, on: 0x24420001, off: 0x00000000 }
+      - { address: 0x000F1450, on: 0x080B5A52, off: 0x00000000 }
+      - { address: 0x000F1454, on: 0xAD220040, off: 0x00000000 }
       - { address: 0x000F1200, on: 0x3F800000, off: 0x00000000 }
       - { address: 0x000F1204, on: 0x00000000, off: 0x00000000 }
       - { address: 0x000F1208, on: 0x00000000, off: 0x00000000 }
@@ -141,6 +152,831 @@ SLUS-20824:
       - { address: 0x000F1238, on: 0x00000000, off: 0x00000000 }
       - { address: 0x000F123C, on: 0x3F800000, off: 0x00000000 }
       - { address: 0x001A1658, on: 0x0C03C4C0, off: 0x0C0B5A52 }
+      # PenguinScreen2's vr-mods nascar-cage-clip--v1: the roll cage is clipped at the eyes instead of drawn mirrored behind them.
+      - { address: 0x00384C28, on: 0x00003738, off: 0x00001158 }
+      - { address: 0x00384C2C, on: 0x00003738, off: 0x00001158 }
+      - { address: 0x00384C30, on: 0x00003738, off: 0x00001158 }
+      - { address: 0x00384C38, on: 0x00003738, off: 0x00001158 }
+      - { address: 0x00384C3C, on: 0x00003738, off: 0x00001158 }
+      - { address: 0x00384C40, on: 0x00003738, off: 0x00001158 }
+      # PenguinScreen2's vr-mods nascar-own-body-black--v1: your own car's body around you, black inside.
+      - { address: 0x000F1D00, on: 0x3C190025, off: 0x00000000 }
+      - { address: 0x000F1D04, on: 0x10000003, off: 0x00000000 }
+      - { address: 0x000F1D08, on: 0x373965D0, off: 0x00000000 }
+      - { address: 0x000F1D0C, on: 0x3C190025, off: 0x00000000 }
+      - { address: 0x000F1D10, on: 0x373963A0, off: 0x00000000 }
+      - { address: 0x000F1D14, on: 0x8FA802D0, off: 0x00000000 }
+      - { address: 0x000F1D18, on: 0x15120021, off: 0x00000000 }
+      - { address: 0x000F1D1C, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F1D20, on: 0x8E280024, off: 0x00000000 }
+      - { address: 0x000F1D24, on: 0x3C0B000F, off: 0x00000000 }
+      - { address: 0x000F1D28, on: 0x356B1F00, off: 0x00000000 }
+      - { address: 0x000F1D2C, on: 0x110B0014, off: 0x00000000 }
+      - { address: 0x000F1D30, on: 0x240C0008, off: 0x00000000 }
+      - { address: 0x000F1D34, on: 0x8D0D0000, off: 0x00000000 }
+      - { address: 0x000F1D38, on: 0x3C0E000F, off: 0x00000000 }
+      - { address: 0x000F1D3C, on: 0x35CE1F40, off: 0x00000000 }
+      - { address: 0x000F1D40, on: 0x8DCF0000, off: 0x00000000 }
+      - { address: 0x000F1D44, on: 0x11E00006, off: 0x00000000 }
+      - { address: 0x000F1D48, on: 0x8DD80004, off: 0x00000000 }
+      - { address: 0x000F1D4C, on: 0x11ED0003, off: 0x00000000 }
+      - { address: 0x000F1D50, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F1D54, on: 0x1000FFFA, off: 0x00000000 }
+      - { address: 0x000F1D58, on: 0x25CE0008, off: 0x00000000 }
+      - { address: 0x000F1D5C, on: 0x0300682D, off: 0x00000000 }
+      - { address: 0x000F1D60, on: 0xAD6D0000, off: 0x00000000 }
+      - { address: 0x000F1D64, on: 0x258CFFFF, off: 0x00000000 }
+      - { address: 0x000F1D68, on: 0x25080004, off: 0x00000000 }
+      - { address: 0x000F1D6C, on: 0x1580FFF1, off: 0x00000000 }
+      - { address: 0x000F1D70, on: 0x256B0004, off: 0x00000000 }
+      - { address: 0x000F1D74, on: 0x3C0B000F, off: 0x00000000 }
+      - { address: 0x000F1D78, on: 0x356B1F00, off: 0x00000000 }
+      - { address: 0x000F1D7C, on: 0xAE2B0024, off: 0x00000000 }
+      - { address: 0x000F1D80, on: 0x3C090025, off: 0x00000000 }
+      - { address: 0x000F1D84, on: 0x352963A0, off: 0x00000000 }
+      - { address: 0x000F1D88, on: 0x17290005, off: 0x00000000 }
+      - { address: 0x000F1D8C, on: 0x24090002, off: 0x00000000 }
+      - { address: 0x000F1D90, on: 0x10A90005, off: 0x00000000 }
+      - { address: 0x000F1D94, on: 0x2409001C, off: 0x00000000 }
+      - { address: 0x000F1D98, on: 0x10A90003, off: 0x00000000 }
+      - { address: 0x000F1D9C, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F1DA0, on: 0x03200008, off: 0x00000000 }
+      - { address: 0x000F1DA4, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F1DA8, on: 0x03E00008, off: 0x00000000 }
+      - { address: 0x000F1DAC, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F1E00, on: 0x3C190025, off: 0x00000000 }
+      - { address: 0x000F1E04, on: 0x10000003, off: 0x00000000 }
+      - { address: 0x000F1E08, on: 0x373965D0, off: 0x00000000 }
+      - { address: 0x000F1E0C, on: 0x3C190025, off: 0x00000000 }
+      - { address: 0x000F1E10, on: 0x373963A0, off: 0x00000000 }
+      - { address: 0x000F1E14, on: 0x8FA802A0, off: 0x00000000 }
+      - { address: 0x000F1E18, on: 0x15120021, off: 0x00000000 }
+      - { address: 0x000F1E1C, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F1E20, on: 0x8E080024, off: 0x00000000 }
+      - { address: 0x000F1E24, on: 0x3C0B000F, off: 0x00000000 }
+      - { address: 0x000F1E28, on: 0x356B1F00, off: 0x00000000 }
+      - { address: 0x000F1E2C, on: 0x110B0014, off: 0x00000000 }
+      - { address: 0x000F1E30, on: 0x240C0008, off: 0x00000000 }
+      - { address: 0x000F1E34, on: 0x8D0D0000, off: 0x00000000 }
+      - { address: 0x000F1E38, on: 0x3C0E000F, off: 0x00000000 }
+      - { address: 0x000F1E3C, on: 0x35CE1F40, off: 0x00000000 }
+      - { address: 0x000F1E40, on: 0x8DCF0000, off: 0x00000000 }
+      - { address: 0x000F1E44, on: 0x11E00006, off: 0x00000000 }
+      - { address: 0x000F1E48, on: 0x8DD80004, off: 0x00000000 }
+      - { address: 0x000F1E4C, on: 0x11ED0003, off: 0x00000000 }
+      - { address: 0x000F1E50, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F1E54, on: 0x1000FFFA, off: 0x00000000 }
+      - { address: 0x000F1E58, on: 0x25CE0008, off: 0x00000000 }
+      - { address: 0x000F1E5C, on: 0x0300682D, off: 0x00000000 }
+      - { address: 0x000F1E60, on: 0xAD6D0000, off: 0x00000000 }
+      - { address: 0x000F1E64, on: 0x258CFFFF, off: 0x00000000 }
+      - { address: 0x000F1E68, on: 0x25080004, off: 0x00000000 }
+      - { address: 0x000F1E6C, on: 0x1580FFF1, off: 0x00000000 }
+      - { address: 0x000F1E70, on: 0x256B0004, off: 0x00000000 }
+      - { address: 0x000F1E74, on: 0x3C0B000F, off: 0x00000000 }
+      - { address: 0x000F1E78, on: 0x356B1F00, off: 0x00000000 }
+      - { address: 0x000F1E7C, on: 0xAE0B0024, off: 0x00000000 }
+      - { address: 0x000F1E80, on: 0x3C090025, off: 0x00000000 }
+      - { address: 0x000F1E84, on: 0x352963A0, off: 0x00000000 }
+      - { address: 0x000F1E88, on: 0x17290005, off: 0x00000000 }
+      - { address: 0x000F1E8C, on: 0x24090002, off: 0x00000000 }
+      - { address: 0x000F1E90, on: 0x10A90005, off: 0x00000000 }
+      - { address: 0x000F1E94, on: 0x2409001C, off: 0x00000000 }
+      - { address: 0x000F1E98, on: 0x10A90003, off: 0x00000000 }
+      - { address: 0x000F1E9C, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F1EA0, on: 0x03200008, off: 0x00000000 }
+      - { address: 0x000F1EA4, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F1EA8, on: 0x03E00008, off: 0x00000000 }
+      - { address: 0x000F1EAC, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F1F40, on: 0x00001158, off: 0x00000000 }
+      - { address: 0x000F1F44, on: 0x00003C10, off: 0x00000000 }
+      - { address: 0x000F1F48, on: 0x00001228, off: 0x00000000 }
+      - { address: 0x000F1F4C, on: 0x00003C78, off: 0x00000000 }
+      - { address: 0x000F1F50, on: 0x00000750, off: 0x00000000 }
+      - { address: 0x000F1F54, on: 0x00003CE0, off: 0x00000000 }
+      - { address: 0x000F1F58, on: 0x00002F00, off: 0x00000000 }
+      - { address: 0x000F1F5C, on: 0x00003D48, off: 0x00000000 }
+      - { address: 0x000F1F60, on: 0x00002FE8, off: 0x00000000 }
+      - { address: 0x000F1F64, on: 0x00003DB0, off: 0x00000000 }
+      - { address: 0x000F1F68, on: 0x00000350, off: 0x00000000 }
+      - { address: 0x000F1F6C, on: 0x00003E18, off: 0x00000000 }
+      - { address: 0x000F1F70, on: 0x00001318, off: 0x00000000 }
+      - { address: 0x000F1F74, on: 0x00003E80, off: 0x00000000 }
+      - { address: 0x000F1F78, on: 0x000013E8, off: 0x00000000 }
+      - { address: 0x000F1F7C, on: 0x00003EE8, off: 0x00000000 }
+      - { address: 0x000F1F80, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F1F84, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x00217E98, on: 0x0C03C743, off: 0x0C0958E8 }
+      - { address: 0x00217EBC, on: 0x0C03C743, off: 0x0C0958E8 }
+      - { address: 0x00217ED8, on: 0x0C03C743, off: 0x0C0958E8 }
+      - { address: 0x00217F24, on: 0x0C03C743, off: 0x0C0958E8 }
+      - { address: 0x00217F54, on: 0x0C03C743, off: 0x0C0958E8 }
+      - { address: 0x00217F64, on: 0x0C03C743, off: 0x0C0958E8 }
+      - { address: 0x00217F74, on: 0x0C03C743, off: 0x0C0958E8 }
+      - { address: 0x00217F98, on: 0x0C03C743, off: 0x0C0958E8 }
+      - { address: 0x00217FB8, on: 0x0C03C743, off: 0x0C0958E8 }
+      - { address: 0x00218020, on: 0x0C03C743, off: 0x0C0958E8 }
+      - { address: 0x0021804C, on: 0x0C03C743, off: 0x0C0958E8 }
+      - { address: 0x0021805C, on: 0x0C03C743, off: 0x0C0958E8 }
+      - { address: 0x00218074, on: 0x0C03C743, off: 0x0C0958E8 }
+      - { address: 0x00218098, on: 0x0C03C743, off: 0x0C0958E8 }
+      - { address: 0x002180B8, on: 0x0C03C743, off: 0x0C0958E8 }
+      - { address: 0x00217BA8, on: 0x0C03C783, off: 0x0C0958E8 }
+      - { address: 0x00217BB8, on: 0x0C03C783, off: 0x0C0958E8 }
+      - { address: 0x00217BFC, on: 0x0C03C783, off: 0x0C0958E8 }
+      - { address: 0x00217C10, on: 0x0C03C783, off: 0x0C0958E8 }
+      - { address: 0x00217C20, on: 0x0C03C783, off: 0x0C0958E8 }
+      - { address: 0x00217C40, on: 0x0C03C783, off: 0x0C0958E8 }
+      - { address: 0x00217C60, on: 0x0C03C783, off: 0x0C0958E8 }
+      - { address: 0x00217F44, on: 0x0C03C740, off: 0x0C095974 }
+      - { address: 0x00217FFC, on: 0x0C03C740, off: 0x0C095974 }
+      - { address: 0x00217BE8, on: 0x0C03C780, off: 0x0C095974 }
+      - { address: 0x00219EB8, on: 0x00000000, off: 0x13D00010 }
+      # PenguinScreen2's vr-mods nascar-net-extend--v1: the window net goes on behind the original one.
+      - { address: 0x000F2000, on: 0x27BDFFD0, off: 0x00000000 }
+      - { address: 0x000F2004, on: 0xFFBF0000, off: 0x00000000 }
+      - { address: 0x000F2008, on: 0xFFA40008, off: 0x00000000 }
+      - { address: 0x000F200C, on: 0x0C09585E, off: 0x00000000 }
+      - { address: 0x000F2010, on: 0xFFA50010, off: 0x00000000 }
+      - { address: 0x000F2014, on: 0xDFA40008, off: 0x00000000 }
+      - { address: 0x000F2018, on: 0xDFA50010, off: 0x00000000 }
+      - { address: 0x000F201C, on: 0x24080008, off: 0x00000000 }
+      - { address: 0x000F2020, on: 0x14A8001F, off: 0x00000000 }
+      - { address: 0x000F2024, on: 0x3C0A0045, off: 0x00000000 }
+      - { address: 0x000F2028, on: 0x8D4A8AB8, off: 0x00000000 }
+      - { address: 0x000F202C, on: 0x8C890010, off: 0x00000000 }
+      - { address: 0x000F2030, on: 0x152A001B, off: 0x00000000 }
+      - { address: 0x000F2034, on: 0x3C0B000F, off: 0x00000000 }
+      - { address: 0x000F2038, on: 0x8D6C2200, off: 0x00000000 }
+      - { address: 0x000F203C, on: 0x11800018, off: 0x00000000 }
+      - { address: 0x000F2040, on: 0x8D2D002C, off: 0x00000000 }
+      - { address: 0x000F2044, on: 0x25AD00A0, off: 0x00000000 }
+      - { address: 0x000F2048, on: 0x95AE0008, off: 0x00000000 }
+      - { address: 0x000F204C, on: 0x95AF000A, off: 0x00000000 }
+      - { address: 0x000F2050, on: 0x8C980014, off: 0x00000000 }
+      - { address: 0x000F2054, on: 0xFFAD0018, off: 0x00000000 }
+      - { address: 0x000F2058, on: 0xA7AE0020, off: 0x00000000 }
+      - { address: 0x000F205C, on: 0xA7AF0022, off: 0x00000000 }
+      - { address: 0x000F2060, on: 0xAFB80024, off: 0x00000000 }
+      - { address: 0x000F2064, on: 0xA5A00008, off: 0x00000000 }
+      - { address: 0x000F2068, on: 0x240E0002, off: 0x00000000 }
+      - { address: 0x000F206C, on: 0xA5AE000A, off: 0x00000000 }
+      - { address: 0x000F2070, on: 0x356C2200, off: 0x00000000 }
+      - { address: 0x000F2074, on: 0xAC8C0014, off: 0x00000000 }
+      - { address: 0x000F2078, on: 0x0C09585E, off: 0x00000000 }
+      - { address: 0x000F207C, on: 0x24050008, off: 0x00000000 }
+      - { address: 0x000F2080, on: 0xDFAD0018, off: 0x00000000 }
+      - { address: 0x000F2084, on: 0x97AE0020, off: 0x00000000 }
+      - { address: 0x000F2088, on: 0x97AF0022, off: 0x00000000 }
+      - { address: 0x000F208C, on: 0x8FB80024, off: 0x00000000 }
+      - { address: 0x000F2090, on: 0xDFA40008, off: 0x00000000 }
+      - { address: 0x000F2094, on: 0xA5AE0008, off: 0x00000000 }
+      - { address: 0x000F2098, on: 0xA5AF000A, off: 0x00000000 }
+      - { address: 0x000F209C, on: 0xAC980014, off: 0x00000000 }
+      - { address: 0x000F20A0, on: 0xDFBF0000, off: 0x00000000 }
+      - { address: 0x000F20A4, on: 0x03E00008, off: 0x00000000 }
+      - { address: 0x000F20A8, on: 0x27BD0030, off: 0x00000000 }
+      - { address: 0x000F2204, on: 0x0002003F, off: 0x00000000 }
+      - { address: 0x000F2208, on: 0x000F2800, off: 0x00000000 }
+      - { address: 0x000F220C, on: 0x00020042, off: 0x00000000 }
+      - { address: 0x000F2400, on: 0x01000103, off: 0x00000000 }
+      - { address: 0x000F2404, on: 0x05000001, off: 0x00000000 }
+      - { address: 0x000F2408, on: 0x6E01C000, off: 0x00000000 }
+      - { address: 0x000F240C, on: 0x2E060137, off: 0x00000000 }
+      - { address: 0x000F2410, on: 0x692E8001, off: 0x00000000 }
+      - { address: 0x000F2414, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2418, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F241C, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2420, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2424, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2428, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F242C, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2430, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2434, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2438, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F243C, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2440, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2444, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2448, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F244C, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2450, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2454, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2458, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F245C, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2460, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2464, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2468, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F246C, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2470, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2474, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2478, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F247C, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2480, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2484, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2488, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F248C, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2490, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2494, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2498, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F249C, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F24A0, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F24A4, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F24A8, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F24AC, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F24B0, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F24B4, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F24B8, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F24BC, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F24C0, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F24C4, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F24C8, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F24CC, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F24D0, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F24D4, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F24D8, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F24DC, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F24E0, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F24E4, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F24E8, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F24EC, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F24F0, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F24F4, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F24F8, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F24FC, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2500, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2504, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2508, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F250C, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2510, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2514, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2518, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F251C, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2520, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2524, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2528, on: 0x692E8002, off: 0x00000000 }
+      - { address: 0x000F252C, on: 0xC92F8C57, off: 0x00000000 }
+      - { address: 0x000F2530, on: 0x9172FED8, off: 0x00000000 }
+      - { address: 0x000F2534, on: 0xEE01C20E, off: 0x00000000 }
+      - { address: 0x000F2538, on: 0xC9598C42, off: 0x00000000 }
+      - { address: 0x000F253C, on: 0x8C38FF7F, off: 0x00000000 }
+      - { address: 0x000F2540, on: 0xFF62C96F, off: 0x00000000 }
+      - { address: 0x000F2544, on: 0x00007FFF, off: 0x00000000 }
+      - { address: 0x000F2548, on: 0x7FFF0000, off: 0x00000000 }
+      - { address: 0x000F254C, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2550, on: 0x00007FFF, off: 0x00000000 }
+      - { address: 0x000F2554, on: 0x7FFF0000, off: 0x00000000 }
+      - { address: 0x000F2558, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F255C, on: 0x00007FFF, off: 0x00000000 }
+      - { address: 0x000F2560, on: 0x7FFF0000, off: 0x00000000 }
+      - { address: 0x000F2564, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2568, on: 0x00007FFF, off: 0x00000000 }
+      - { address: 0x000F256C, on: 0x7FFF0000, off: 0x00000000 }
+      - { address: 0x000F2570, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2574, on: 0x7FFF0000, off: 0x00000000 }
+      - { address: 0x000F2578, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F257C, on: 0x00007FFF, off: 0x00000000 }
+      - { address: 0x000F2580, on: 0x7FFF0000, off: 0x00000000 }
+      - { address: 0x000F2584, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2588, on: 0x00007FFF, off: 0x00000000 }
+      - { address: 0x000F258C, on: 0x7FFF0000, off: 0x00000000 }
+      - { address: 0x000F2590, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F2594, on: 0x00007FFF, off: 0x00000000 }
+      - { address: 0x000F2598, on: 0x7FFF0000, off: 0x00000000 }
+      - { address: 0x000F259C, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F25A0, on: 0x00007FFF, off: 0x00000000 }
+      - { address: 0x000F25A4, on: 0xC6768DC5, off: 0x00000000 }
+      - { address: 0x000F25A8, on: 0x8E52FB20, off: 0x00000000 }
+      - { address: 0x000F25AC, on: 0xF915C596, off: 0x00000000 }
+      - { address: 0x000F25B0, on: 0xCD7FC398, off: 0x00000000 }
+      - { address: 0x000F25B4, on: 0x88A29B16, off: 0x00000000 }
+      - { address: 0x000F25B8, on: 0x02E1D1E2, off: 0x00000000 }
+      - { address: 0x000F25BC, on: 0xC9388C51, off: 0x00000000 }
+      - { address: 0x000F25C0, on: 0x2107FF84, off: 0x00000000 }
+      - { address: 0x000F25C4, on: 0x88B8DF61, off: 0x00000000 }
+      - { address: 0x000F25C8, on: 0xB4090B6A, off: 0x00000000 }
+      - { address: 0x000F25CC, on: 0xC9CF999E, off: 0x00000000 }
+      - { address: 0x000F25D0, on: 0xC6309B7B, off: 0x00000000 }
+      - { address: 0x000F25D4, on: 0xC9408C4F, off: 0x00000000 }
+      - { address: 0x000F25D8, on: 0x8C39FEFE, off: 0x00000000 }
+      - { address: 0x000F25DC, on: 0xFF76C96D, off: 0x00000000 }
+      - { address: 0x000F25E0, on: 0xE8DED526, off: 0x00000000 }
+      - { address: 0x000F25E4, on: 0xCE42765F, off: 0x00000000 }
+      - { address: 0x000F25E8, on: 0x72F2E59B, off: 0x00000000 }
+      - { address: 0x000F25EC, on: 0xDA0EB7D4, off: 0x00000000 }
+      - { address: 0x000F25F0, on: 0xA0A562AA, off: 0x00000000 }
+      - { address: 0x000F25F4, on: 0x4594CE82, off: 0x00000000 }
+      - { address: 0x000F25F8, on: 0xC5958EDC, off: 0x00000000 }
+      - { address: 0x000F25FC, on: 0x8F460D0D, off: 0x00000000 }
+      - { address: 0x000F2600, on: 0xEEE4C5D6, off: 0x00000000 }
+      - { address: 0x000F2604, on: 0xCFFDA310, off: 0x00000000 }
+      - { address: 0x000F2608, on: 0xB4C9B63D, off: 0x00000000 }
+      - { address: 0x000F260C, on: 0xA02FD8B2, off: 0x00000000 }
+      - { address: 0x000F2610, on: 0xF56CEB70, off: 0x00000000 }
+      - { address: 0x000F2614, on: 0x0F98821C, off: 0x00000000 }
+      - { address: 0x000F2618, on: 0x814408DB, off: 0x00000000 }
+      - { address: 0x000F261C, on: 0x1AFB3144, off: 0x00000000 }
+      - { address: 0x000F2620, on: 0x377B8CFD, off: 0x00000000 }
+      - { address: 0x000F2624, on: 0x90D11EB6, off: 0x00000000 }
+      - { address: 0x000F2628, on: 0x28798696, off: 0x00000000 }
+      - { address: 0x000F262C, on: 0x8CFFFE16, off: 0x00000000 }
+      - { address: 0x000F2630, on: 0xFF773831, off: 0x00000000 }
+      - { address: 0x000F2634, on: 0x38318CFF, off: 0x00000000 }
+      - { address: 0x000F2638, on: 0x9572FF77, off: 0x00000000 }
+      - { address: 0x000F263C, on: 0x00D946EA, off: 0x00000000 }
+      - { address: 0x000F2640, on: 0x6D2E8003, off: 0x00000000 }
+      - { address: 0x000F2644, on: 0x0B4A07AD, off: 0x00000000 }
+      - { address: 0x000F2648, on: 0x805E8031, off: 0x00000000 }
+      - { address: 0x000F264C, on: 0x0DFF096A, off: 0x00000000 }
+      - { address: 0x000F2650, on: 0x00430037, off: 0x00000000 }
+      - { address: 0x000F2654, on: 0x0EAC070F, off: 0x00000000 }
+      - { address: 0x000F2658, on: 0x806A0049, off: 0x00000000 }
+      - { address: 0x000F265C, on: 0x0CD9072A, off: 0x00000000 }
+      - { address: 0x000F2660, on: 0x00730067, off: 0x00000000 }
+      - { address: 0x000F2664, on: 0x0503002D, off: 0x00000000 }
+      - { address: 0x000F2668, on: 0x80018001, off: 0x00000000 }
+      - { address: 0x000F266C, on: 0x05030018, off: 0x00000000 }
+      - { address: 0x000F2670, on: 0x80048004, off: 0x00000000 }
+      - { address: 0x000F2674, on: 0x05080034, off: 0x00000000 }
+      - { address: 0x000F2678, on: 0x00070007, off: 0x00000000 }
+      - { address: 0x000F267C, on: 0x0508001F, off: 0x00000000 }
+      - { address: 0x000F2680, on: 0x000A000A, off: 0x00000000 }
+      - { address: 0x000F2684, on: 0x033F0034, off: 0x00000000 }
+      - { address: 0x000F2688, on: 0x800D800D, off: 0x00000000 }
+      - { address: 0x000F268C, on: 0x033A002D, off: 0x00000000 }
+      - { address: 0x000F2690, on: 0x80108010, off: 0x00000000 }
+      - { address: 0x000F2694, on: 0x033F001F, off: 0x00000000 }
+      - { address: 0x000F2698, on: 0x00130013, off: 0x00000000 }
+      - { address: 0x000F269C, on: 0x033A0018, off: 0x00000000 }
+      - { address: 0x000F26A0, on: 0x00160016, off: 0x00000000 }
+      - { address: 0x000F26A4, on: 0x05C00351, off: 0x00000000 }
+      - { address: 0x000F26A8, on: 0x80198019, off: 0x00000000 }
+      - { address: 0x000F26AC, on: 0x04B80351, off: 0x00000000 }
+      - { address: 0x000F26B0, on: 0x801C801C, off: 0x00000000 }
+      - { address: 0x000F26B4, on: 0x05C00198, off: 0x00000000 }
+      - { address: 0x000F26B8, on: 0x001F001F, off: 0x00000000 }
+      - { address: 0x000F26BC, on: 0x04B80198, off: 0x00000000 }
+      - { address: 0x000F26C0, on: 0x00220022, off: 0x00000000 }
+      - { address: 0x000F26C4, on: 0x04B80198, off: 0x00000000 }
+      - { address: 0x000F26C8, on: 0x80258025, off: 0x00000000 }
+      - { address: 0x000F26CC, on: 0x04B80351, off: 0x00000000 }
+      - { address: 0x000F26D0, on: 0x80288028, off: 0x00000000 }
+      - { address: 0x000F26D4, on: 0x05C00198, off: 0x00000000 }
+      - { address: 0x000F26D8, on: 0x002B002B, off: 0x00000000 }
+      - { address: 0x000F26DC, on: 0x05C00351, off: 0x00000000 }
+      - { address: 0x000F26E0, on: 0x002E002E, off: 0x00000000 }
+      - { address: 0x000F26E4, on: 0x0AA30820, off: 0x00000000 }
+      - { address: 0x000F26E8, on: 0x80348034, off: 0x00000000 }
+      - { address: 0x000F26EC, on: 0x0A560963, off: 0x00000000 }
+      - { address: 0x000F26F0, on: 0x003A003A, off: 0x00000000 }
+      - { address: 0x000F26F4, on: 0x0E7D0A07, off: 0x00000000 }
+      - { address: 0x000F26F8, on: 0x803D803D, off: 0x00000000 }
+      - { address: 0x000F26FC, on: 0x0FE80790, off: 0x00000000 }
+      - { address: 0x000F2700, on: 0x80408040, off: 0x00000000 }
+      - { address: 0x000F2704, on: 0x0F180727, off: 0x00000000 }
+      - { address: 0x000F2708, on: 0x00460046, off: 0x00000000 }
+      - { address: 0x000F270C, on: 0x0A06062C, off: 0x00000000 }
+      - { address: 0x000F2710, on: 0x804C804C, off: 0x00000000 }
+      - { address: 0x000F2714, on: 0x0AAB062C, off: 0x00000000 }
+      - { address: 0x000F2718, on: 0x00520052, off: 0x00000000 }
+      - { address: 0x000F271C, on: 0x0FC2062C, off: 0x00000000 }
+      - { address: 0x000F2720, on: 0x00580058, off: 0x00000000 }
+      - { address: 0x000F2724, on: 0x0B930795, off: 0x00000000 }
+      - { address: 0x000F2728, on: 0x00640064, off: 0x00000000 }
+      - { address: 0x000F272C, on: 0x0E24070B, off: 0x00000000 }
+      - { address: 0x000F2730, on: 0x806D806D, off: 0x00000000 }
+      - { address: 0x000F2734, on: 0x0A3906B9, off: 0x00000000 }
+      - { address: 0x000F2738, on: 0x80768076, off: 0x00000000 }
+      - { address: 0x000F273C, on: 0x0F9006B9, off: 0x00000000 }
+      - { address: 0x000F2740, on: 0x80798079, off: 0x00000000 }
+      - { address: 0x000F2744, on: 0x0A390620, off: 0x00000000 }
+      - { address: 0x000F2748, on: 0x007C007C, off: 0x00000000 }
+      - { address: 0x000F274C, on: 0x0F900620, off: 0x00000000 }
+      - { address: 0x000F2750, on: 0x007F007F, off: 0x00000000 }
+      - { address: 0x000F2754, on: 0x0A3905AA, off: 0x00000000 }
+      - { address: 0x000F2758, on: 0x00820082, off: 0x00000000 }
+      - { address: 0x000F275C, on: 0x0F9005AA, off: 0x00000000 }
+      - { address: 0x000F2760, on: 0x00850085, off: 0x00000000 }
+      - { address: 0x000F2764, on: 0x0A39055A, off: 0x00000000 }
+      - { address: 0x000F2768, on: 0x00880088, off: 0x00000000 }
+      - { address: 0x000F276C, on: 0x0F90055A, off: 0x00000000 }
+      - { address: 0x000F2770, on: 0x008B008B, off: 0x00000000 }
+      - { address: 0x000F2774, on: 0x0A3904B0, off: 0x00000000 }
+      - { address: 0x000F2778, on: 0x008E008E, off: 0x00000000 }
+      - { address: 0x000F277C, on: 0x0F9004B0, off: 0x00000000 }
+      - { address: 0x000F2780, on: 0x00910091, off: 0x00000000 }
+      - { address: 0x000F2784, on: 0x0A390417, off: 0x00000000 }
+      - { address: 0x000F2788, on: 0x00940094, off: 0x00000000 }
+      - { address: 0x000F278C, on: 0x0F900417, off: 0x00000000 }
+      - { address: 0x000F2790, on: 0x00970097, off: 0x00000000 }
+      - { address: 0x000F2794, on: 0x0A3D0421, off: 0x00000000 }
+      - { address: 0x000F2798, on: 0x809A809A, off: 0x00000000 }
+      - { address: 0x000F279C, on: 0x0EF70421, off: 0x00000000 }
+      - { address: 0x000F27A0, on: 0x809D809D, off: 0x00000000 }
+      - { address: 0x000F27A4, on: 0x0A3D06C7, off: 0x00000000 }
+      - { address: 0x000F27A8, on: 0x00A000A0, off: 0x00000000 }
+      - { address: 0x000F27AC, on: 0x0EF706C7, off: 0x00000000 }
+      - { address: 0x000F27B0, on: 0x00A300A3, off: 0x00000000 }
+      - { address: 0x000F27B4, on: 0x01000101, off: 0x00000000 }
+      - { address: 0x000F27B8, on: 0x6D06808B, off: 0x00000000 }
+      - { address: 0x000F27BC, on: 0x0A0606E6, off: 0x00000000 }
+      - { address: 0x000F27C0, on: 0x804F003D, off: 0x00000000 }
+      - { address: 0x000F27C4, on: 0x0A8106C0, off: 0x00000000 }
+      - { address: 0x000F27C8, on: 0x00550037, off: 0x00000000 }
+      - { address: 0x000F27CC, on: 0x0FC206C0, off: 0x00000000 }
+      - { address: 0x000F27D0, on: 0x005B003A, off: 0x00000000 }
+      - { address: 0x000F27D4, on: 0x0DFF096A, off: 0x00000000 }
+      - { address: 0x000F27D8, on: 0x80610037, off: 0x00000000 }
+      - { address: 0x000F27DC, on: 0x0DFF096A, off: 0x00000000 }
+      - { address: 0x000F27E0, on: 0x00700037, off: 0x00000000 }
+      - { address: 0x000F27E4, on: 0x0DFF096A, off: 0x00000000 }
+      - { address: 0x000F27E8, on: 0x00700037, off: 0x00000000 }
+      - { address: 0x000F27EC, on: 0x05000000, off: 0x00000000 }
+      - { address: 0x000F2800, on: 0x01000103, off: 0x00000000 }
+      - { address: 0x000F2804, on: 0x05000001, off: 0x00000000 }
+      - { address: 0x000F2808, on: 0x6E01C000, off: 0x00000000 }
+      - { address: 0x000F280C, on: 0x32020132, off: 0x00000000 }
+      - { address: 0x000F2810, on: 0x69328001, off: 0x00000000 }
+      - { address: 0x000F2814, on: 0x35F81903, off: 0x00000000 }
+      - { address: 0x000F2818, on: 0x190BFA3C, off: 0x00000000 }
+      - { address: 0x000F281C, on: 0xF47335F9, off: 0x00000000 }
+      - { address: 0x000F2820, on: 0x34EB1870, off: 0x00000000 }
+      - { address: 0x000F2824, on: 0x1879FAB8, off: 0x00000000 }
+      - { address: 0x000F2828, on: 0xF52A34EC, off: 0x00000000 }
+      - { address: 0x000F282C, on: 0x31981A35, off: 0x00000000 }
+      - { address: 0x000F2830, on: 0x1A34FBEA, off: 0x00000000 }
+      - { address: 0x000F2834, on: 0xF5F7319C, off: 0x00000000 }
+      - { address: 0x000F2838, on: 0x2BD61DD0, off: 0x00000000 }
+      - { address: 0x000F283C, on: 0x1DC3FD7A, off: 0x00000000 }
+      - { address: 0x000F2840, on: 0xF7382BD5, off: 0x00000000 }
+      - { address: 0x000F2844, on: 0x22812452, off: 0x00000000 }
+      - { address: 0x000F2848, on: 0x245BFFD2, off: 0x00000000 }
+      - { address: 0x000F284C, on: 0xF9492282, off: 0x00000000 }
+      - { address: 0x000F2850, on: 0x35F9190B, off: 0x00000000 }
+      - { address: 0x000F2854, on: 0x1913F473, off: 0x00000000 }
+      - { address: 0x000F2858, on: 0xEEAA35FA, off: 0x00000000 }
+      - { address: 0x000F285C, on: 0x34EC1879, off: 0x00000000 }
+      - { address: 0x000F2860, on: 0x1882F52A, off: 0x00000000 }
+      - { address: 0x000F2864, on: 0xEF9C34ED, off: 0x00000000 }
+      - { address: 0x000F2868, on: 0x319C1A34, off: 0x00000000 }
+      - { address: 0x000F286C, on: 0x1A33F5F7, off: 0x00000000 }
+      - { address: 0x000F2870, on: 0xF00431A0, off: 0x00000000 }
+      - { address: 0x000F2874, on: 0x2BD51DC3, off: 0x00000000 }
+      - { address: 0x000F2878, on: 0x1DB6F738, off: 0x00000000 }
+      - { address: 0x000F287C, on: 0xF0F62BD4, off: 0x00000000 }
+      - { address: 0x000F2880, on: 0x2282245B, off: 0x00000000 }
+      - { address: 0x000F2884, on: 0x2464F949, off: 0x00000000 }
+      - { address: 0x000F2888, on: 0xF2C02283, off: 0x00000000 }
+      - { address: 0x000F288C, on: 0x35FA1913, off: 0x00000000 }
+      - { address: 0x000F2890, on: 0x191BEEAA, off: 0x00000000 }
+      - { address: 0x000F2894, on: 0xE8E135FB, off: 0x00000000 }
+      - { address: 0x000F2898, on: 0x34ED1882, off: 0x00000000 }
+      - { address: 0x000F289C, on: 0x188BEF9C, off: 0x00000000 }
+      - { address: 0x000F28A0, on: 0xEA0E34EE, off: 0x00000000 }
+      - { address: 0x000F28A4, on: 0x31A01A33, off: 0x00000000 }
+      - { address: 0x000F28A8, on: 0x1A32F004, off: 0x00000000 }
+      - { address: 0x000F28AC, on: 0xEA1131A4, off: 0x00000000 }
+      - { address: 0x000F28B0, on: 0x2BD41DB6, off: 0x00000000 }
+      - { address: 0x000F28B4, on: 0x1DA9F0F6, off: 0x00000000 }
+      - { address: 0x000F28B8, on: 0xEAB42BD3, off: 0x00000000 }
+      - { address: 0x000F28BC, on: 0x22832464, off: 0x00000000 }
+      - { address: 0x000F28C0, on: 0x246DF2C0, off: 0x00000000 }
+      - { address: 0x000F28C4, on: 0xEC372284, off: 0x00000000 }
+      - { address: 0x000F28C8, on: 0x35FB191B, off: 0x00000000 }
+      - { address: 0x000F28CC, on: 0x1923E8E1, off: 0x00000000 }
+      - { address: 0x000F28D0, on: 0xE31835FC, off: 0x00000000 }
+      - { address: 0x000F28D4, on: 0x34EE188B, off: 0x00000000 }
+      - { address: 0x000F28D8, on: 0x1894EA0E, off: 0x00000000 }
+      - { address: 0x000F28DC, on: 0xE48034EF, off: 0x00000000 }
+      - { address: 0x000F28E0, on: 0x31A41A32, off: 0x00000000 }
+      - { address: 0x000F28E4, on: 0x1A31EA11, off: 0x00000000 }
+      - { address: 0x000F28E8, on: 0xE41E31A8, off: 0x00000000 }
+      - { address: 0x000F28EC, on: 0x2BD31DA9, off: 0x00000000 }
+      - { address: 0x000F28F0, on: 0x1D9CEAB4, off: 0x00000000 }
+      - { address: 0x000F28F4, on: 0xE4722BD2, off: 0x00000000 }
+      - { address: 0x000F28F8, on: 0x2284246D, off: 0x00000000 }
+      - { address: 0x000F28FC, on: 0x2476EC37, off: 0x00000000 }
+      - { address: 0x000F2900, on: 0xE5AE2285, off: 0x00000000 }
+      - { address: 0x000F2904, on: 0x35FC1923, off: 0x00000000 }
+      - { address: 0x000F2908, on: 0x192BE318, off: 0x00000000 }
+      - { address: 0x000F290C, on: 0xDD4F35FD, off: 0x00000000 }
+      - { address: 0x000F2910, on: 0x34EF1894, off: 0x00000000 }
+      - { address: 0x000F2914, on: 0x189DE480, off: 0x00000000 }
+      - { address: 0x000F2918, on: 0xDEF234F0, off: 0x00000000 }
+      - { address: 0x000F291C, on: 0x31A81A31, off: 0x00000000 }
+      - { address: 0x000F2920, on: 0x1A30E41E, off: 0x00000000 }
+      - { address: 0x000F2924, on: 0xDE2B31AC, off: 0x00000000 }
+      - { address: 0x000F2928, on: 0x2BD21D9C, off: 0x00000000 }
+      - { address: 0x000F292C, on: 0x1D8FE472, off: 0x00000000 }
+      - { address: 0x000F2930, on: 0xDE302BD1, off: 0x00000000 }
+      - { address: 0x000F2934, on: 0x22852476, off: 0x00000000 }
+      - { address: 0x000F2938, on: 0x247FE5AE, off: 0x00000000 }
+      - { address: 0x000F293C, on: 0xDF252286, off: 0x00000000 }
+      - { address: 0x000F2940, on: 0x69328002, off: 0x00000000 }
+      - { address: 0x000F2944, on: 0x3D748FB9, off: 0x00000000 }
+      - { address: 0x000F2948, on: 0x8FB0FF5F, off: 0x00000000 }
+      - { address: 0x000F294C, on: 0xFF663D64, off: 0x00000000 }
+      - { address: 0x000F2950, on: 0x005F8001, off: 0x00000000 }
+      - { address: 0x000F2954, on: 0x8226FF58, off: 0x00000000 }
+      - { address: 0x000F2958, on: 0xFF471756, off: 0x00000000 }
+      - { address: 0x000F295C, on: 0xBF469193, off: 0x00000000 }
+      - { address: 0x000F2960, on: 0x90A4FF70, off: 0x00000000 }
+      - { address: 0x000F2964, on: 0xFFB9C0E5, off: 0x00000000 }
+      - { address: 0x000F2968, on: 0xB8A695C0, off: 0x00000000 }
+      - { address: 0x000F296C, on: 0x94BF01C7, off: 0x00000000 }
+      - { address: 0x000F2970, on: 0x0097BA25, off: 0x00000000 }
+      - { address: 0x000F2974, on: 0xB99C951C, off: 0x00000000 }
+      - { address: 0x000F2978, on: 0x96C20185, off: 0x00000000 }
+      - { address: 0x000F297C, on: 0x002DB726, off: 0x00000000 }
+      - { address: 0x000F2980, on: 0x3D748FB9, off: 0x00000000 }
+      - { address: 0x000F2984, on: 0x8FB0FF5F, off: 0x00000000 }
+      - { address: 0x000F2988, on: 0xFF663D64, off: 0x00000000 }
+      - { address: 0x000F298C, on: 0x005F8001, off: 0x00000000 }
+      - { address: 0x000F2990, on: 0x8226FF58, off: 0x00000000 }
+      - { address: 0x000F2994, on: 0xFF471756, off: 0x00000000 }
+      - { address: 0x000F2998, on: 0xBF469193, off: 0x00000000 }
+      - { address: 0x000F299C, on: 0x90A4FF70, off: 0x00000000 }
+      - { address: 0x000F29A0, on: 0xFFB9C0E5, off: 0x00000000 }
+      - { address: 0x000F29A4, on: 0xB8A695C0, off: 0x00000000 }
+      - { address: 0x000F29A8, on: 0x94BF01C7, off: 0x00000000 }
+      - { address: 0x000F29AC, on: 0x0097BA25, off: 0x00000000 }
+      - { address: 0x000F29B0, on: 0xB99C951C, off: 0x00000000 }
+      - { address: 0x000F29B4, on: 0x96C20185, off: 0x00000000 }
+      - { address: 0x000F29B8, on: 0x002DB726, off: 0x00000000 }
+      - { address: 0x000F29BC, on: 0x3D748FB9, off: 0x00000000 }
+      - { address: 0x000F29C0, on: 0x8FB0FF5F, off: 0x00000000 }
+      - { address: 0x000F29C4, on: 0xFF663D64, off: 0x00000000 }
+      - { address: 0x000F29C8, on: 0x005F8001, off: 0x00000000 }
+      - { address: 0x000F29CC, on: 0x8226FF58, off: 0x00000000 }
+      - { address: 0x000F29D0, on: 0xFF471756, off: 0x00000000 }
+      - { address: 0x000F29D4, on: 0xBF469193, off: 0x00000000 }
+      - { address: 0x000F29D8, on: 0x90A4FF70, off: 0x00000000 }
+      - { address: 0x000F29DC, on: 0xFFB9C0E5, off: 0x00000000 }
+      - { address: 0x000F29E0, on: 0xB8A695C0, off: 0x00000000 }
+      - { address: 0x000F29E4, on: 0x94BF01C7, off: 0x00000000 }
+      - { address: 0x000F29E8, on: 0x0097BA25, off: 0x00000000 }
+      - { address: 0x000F29EC, on: 0xB99C951C, off: 0x00000000 }
+      - { address: 0x000F29F0, on: 0x96C20185, off: 0x00000000 }
+      - { address: 0x000F29F4, on: 0x002DB726, off: 0x00000000 }
+      - { address: 0x000F29F8, on: 0x3D748FB9, off: 0x00000000 }
+      - { address: 0x000F29FC, on: 0x8FB0FF5F, off: 0x00000000 }
+      - { address: 0x000F2A00, on: 0xFF663D64, off: 0x00000000 }
+      - { address: 0x000F2A04, on: 0x005F8001, off: 0x00000000 }
+      - { address: 0x000F2A08, on: 0x8226FF58, off: 0x00000000 }
+      - { address: 0x000F2A0C, on: 0xFF471756, off: 0x00000000 }
+      - { address: 0x000F2A10, on: 0xBF469193, off: 0x00000000 }
+      - { address: 0x000F2A14, on: 0x90A4FF70, off: 0x00000000 }
+      - { address: 0x000F2A18, on: 0xFFB9C0E5, off: 0x00000000 }
+      - { address: 0x000F2A1C, on: 0xB8A695C0, off: 0x00000000 }
+      - { address: 0x000F2A20, on: 0x94BF01C7, off: 0x00000000 }
+      - { address: 0x000F2A24, on: 0x0097BA25, off: 0x00000000 }
+      - { address: 0x000F2A28, on: 0xB99C951C, off: 0x00000000 }
+      - { address: 0x000F2A2C, on: 0x96C20185, off: 0x00000000 }
+      - { address: 0x000F2A30, on: 0x002DB726, off: 0x00000000 }
+      - { address: 0x000F2A34, on: 0x3D748FB9, off: 0x00000000 }
+      - { address: 0x000F2A38, on: 0x8FB0FF5F, off: 0x00000000 }
+      - { address: 0x000F2A3C, on: 0xFF663D64, off: 0x00000000 }
+      - { address: 0x000F2A40, on: 0x005F8001, off: 0x00000000 }
+      - { address: 0x000F2A44, on: 0x8226FF58, off: 0x00000000 }
+      - { address: 0x000F2A48, on: 0xFF471756, off: 0x00000000 }
+      - { address: 0x000F2A4C, on: 0xBF469193, off: 0x00000000 }
+      - { address: 0x000F2A50, on: 0x90A4FF70, off: 0x00000000 }
+      - { address: 0x000F2A54, on: 0xFFB9C0E5, off: 0x00000000 }
+      - { address: 0x000F2A58, on: 0xB8A695C0, off: 0x00000000 }
+      - { address: 0x000F2A5C, on: 0x94BF01C7, off: 0x00000000 }
+      - { address: 0x000F2A60, on: 0x0097BA25, off: 0x00000000 }
+      - { address: 0x000F2A64, on: 0xB99C951C, off: 0x00000000 }
+      - { address: 0x000F2A68, on: 0x96C20185, off: 0x00000000 }
+      - { address: 0x000F2A6C, on: 0x002DB726, off: 0x00000000 }
+      - { address: 0x000F2A70, on: 0x6D328003, off: 0x00000000 }
+      - { address: 0x000F2A74, on: 0x08290015, off: 0x00000000 }
+      - { address: 0x000F2A78, on: 0x80018001, off: 0x00000000 }
+      - { address: 0x000F2A7C, on: 0x09E70015, off: 0x00000000 }
+      - { address: 0x000F2A80, on: 0x80048004, off: 0x00000000 }
+      - { address: 0x000F2A84, on: 0x082900A6, off: 0x00000000 }
+      - { address: 0x000F2A88, on: 0x00070007, off: 0x00000000 }
+      - { address: 0x000F2A8C, on: 0x09E700A6, off: 0x00000000 }
+      - { address: 0x000F2A90, on: 0x000A000A, off: 0x00000000 }
+      - { address: 0x000F2A94, on: 0x086D02A4, off: 0x00000000 }
+      - { address: 0x000F2A98, on: 0x000D000D, off: 0x00000000 }
+      - { address: 0x000F2A9C, on: 0x09ED02A4, off: 0x00000000 }
+      - { address: 0x000F2AA0, on: 0x00100010, off: 0x00000000 }
+      - { address: 0x000F2AA4, on: 0x086705C1, off: 0x00000000 }
+      - { address: 0x000F2AA8, on: 0x00130013, off: 0x00000000 }
+      - { address: 0x000F2AAC, on: 0x09F805C1, off: 0x00000000 }
+      - { address: 0x000F2AB0, on: 0x00160016, off: 0x00000000 }
+      - { address: 0x000F2AB4, on: 0x08290A1E, off: 0x00000000 }
+      - { address: 0x000F2AB8, on: 0x00190019, off: 0x00000000 }
+      - { address: 0x000F2ABC, on: 0x09ED0A1E, off: 0x00000000 }
+      - { address: 0x000F2AC0, on: 0x001C001C, off: 0x00000000 }
+      - { address: 0x000F2AC4, on: 0x08290015, off: 0x00000000 }
+      - { address: 0x000F2AC8, on: 0x801F801F, off: 0x00000000 }
+      - { address: 0x000F2ACC, on: 0x09E70015, off: 0x00000000 }
+      - { address: 0x000F2AD0, on: 0x80228022, off: 0x00000000 }
+      - { address: 0x000F2AD4, on: 0x082900A6, off: 0x00000000 }
+      - { address: 0x000F2AD8, on: 0x00250025, off: 0x00000000 }
+      - { address: 0x000F2ADC, on: 0x09E700A6, off: 0x00000000 }
+      - { address: 0x000F2AE0, on: 0x00280028, off: 0x00000000 }
+      - { address: 0x000F2AE4, on: 0x086D02A4, off: 0x00000000 }
+      - { address: 0x000F2AE8, on: 0x002B002B, off: 0x00000000 }
+      - { address: 0x000F2AEC, on: 0x09ED02A4, off: 0x00000000 }
+      - { address: 0x000F2AF0, on: 0x002E002E, off: 0x00000000 }
+      - { address: 0x000F2AF4, on: 0x086705C1, off: 0x00000000 }
+      - { address: 0x000F2AF8, on: 0x00310031, off: 0x00000000 }
+      - { address: 0x000F2AFC, on: 0x09F805C1, off: 0x00000000 }
+      - { address: 0x000F2B00, on: 0x00340034, off: 0x00000000 }
+      - { address: 0x000F2B04, on: 0x08290A1E, off: 0x00000000 }
+      - { address: 0x000F2B08, on: 0x00370037, off: 0x00000000 }
+      - { address: 0x000F2B0C, on: 0x09ED0A1E, off: 0x00000000 }
+      - { address: 0x000F2B10, on: 0x003A003A, off: 0x00000000 }
+      - { address: 0x000F2B14, on: 0x08290015, off: 0x00000000 }
+      - { address: 0x000F2B18, on: 0x803D803D, off: 0x00000000 }
+      - { address: 0x000F2B1C, on: 0x09E70015, off: 0x00000000 }
+      - { address: 0x000F2B20, on: 0x80408040, off: 0x00000000 }
+      - { address: 0x000F2B24, on: 0x082900A6, off: 0x00000000 }
+      - { address: 0x000F2B28, on: 0x00430043, off: 0x00000000 }
+      - { address: 0x000F2B2C, on: 0x09E700A6, off: 0x00000000 }
+      - { address: 0x000F2B30, on: 0x00460046, off: 0x00000000 }
+      - { address: 0x000F2B34, on: 0x086D02A4, off: 0x00000000 }
+      - { address: 0x000F2B38, on: 0x00490049, off: 0x00000000 }
+      - { address: 0x000F2B3C, on: 0x09ED02A4, off: 0x00000000 }
+      - { address: 0x000F2B40, on: 0x004C004C, off: 0x00000000 }
+      - { address: 0x000F2B44, on: 0x086705C1, off: 0x00000000 }
+      - { address: 0x000F2B48, on: 0x004F004F, off: 0x00000000 }
+      - { address: 0x000F2B4C, on: 0x09F805C1, off: 0x00000000 }
+      - { address: 0x000F2B50, on: 0x00520052, off: 0x00000000 }
+      - { address: 0x000F2B54, on: 0x08290A1E, off: 0x00000000 }
+      - { address: 0x000F2B58, on: 0x00550055, off: 0x00000000 }
+      - { address: 0x000F2B5C, on: 0x09ED0A1E, off: 0x00000000 }
+      - { address: 0x000F2B60, on: 0x00580058, off: 0x00000000 }
+      - { address: 0x000F2B64, on: 0x08290015, off: 0x00000000 }
+      - { address: 0x000F2B68, on: 0x805B805B, off: 0x00000000 }
+      - { address: 0x000F2B6C, on: 0x09E70015, off: 0x00000000 }
+      - { address: 0x000F2B70, on: 0x805E805E, off: 0x00000000 }
+      - { address: 0x000F2B74, on: 0x082900A6, off: 0x00000000 }
+      - { address: 0x000F2B78, on: 0x00610061, off: 0x00000000 }
+      - { address: 0x000F2B7C, on: 0x09E700A6, off: 0x00000000 }
+      - { address: 0x000F2B80, on: 0x00640064, off: 0x00000000 }
+      - { address: 0x000F2B84, on: 0x086D02A4, off: 0x00000000 }
+      - { address: 0x000F2B88, on: 0x00670067, off: 0x00000000 }
+      - { address: 0x000F2B8C, on: 0x09ED02A4, off: 0x00000000 }
+      - { address: 0x000F2B90, on: 0x006A006A, off: 0x00000000 }
+      - { address: 0x000F2B94, on: 0x086705C1, off: 0x00000000 }
+      - { address: 0x000F2B98, on: 0x006D006D, off: 0x00000000 }
+      - { address: 0x000F2B9C, on: 0x09F805C1, off: 0x00000000 }
+      - { address: 0x000F2BA0, on: 0x00700070, off: 0x00000000 }
+      - { address: 0x000F2BA4, on: 0x08290A1E, off: 0x00000000 }
+      - { address: 0x000F2BA8, on: 0x00730073, off: 0x00000000 }
+      - { address: 0x000F2BAC, on: 0x09ED0A1E, off: 0x00000000 }
+      - { address: 0x000F2BB0, on: 0x00760076, off: 0x00000000 }
+      - { address: 0x000F2BB4, on: 0x08290015, off: 0x00000000 }
+      - { address: 0x000F2BB8, on: 0x80798079, off: 0x00000000 }
+      - { address: 0x000F2BBC, on: 0x09E70015, off: 0x00000000 }
+      - { address: 0x000F2BC0, on: 0x807C807C, off: 0x00000000 }
+      - { address: 0x000F2BC4, on: 0x082900A6, off: 0x00000000 }
+      - { address: 0x000F2BC8, on: 0x007F007F, off: 0x00000000 }
+      - { address: 0x000F2BCC, on: 0x09E700A6, off: 0x00000000 }
+      - { address: 0x000F2BD0, on: 0x00820082, off: 0x00000000 }
+      - { address: 0x000F2BD4, on: 0x086D02A4, off: 0x00000000 }
+      - { address: 0x000F2BD8, on: 0x00850085, off: 0x00000000 }
+      - { address: 0x000F2BDC, on: 0x09ED02A4, off: 0x00000000 }
+      - { address: 0x000F2BE0, on: 0x00880088, off: 0x00000000 }
+      - { address: 0x000F2BE4, on: 0x086705C1, off: 0x00000000 }
+      - { address: 0x000F2BE8, on: 0x008B008B, off: 0x00000000 }
+      - { address: 0x000F2BEC, on: 0x09F805C1, off: 0x00000000 }
+      - { address: 0x000F2BF0, on: 0x008E008E, off: 0x00000000 }
+      - { address: 0x000F2BF4, on: 0x08290A1E, off: 0x00000000 }
+      - { address: 0x000F2BF8, on: 0x00910091, off: 0x00000000 }
+      - { address: 0x000F2BFC, on: 0x09ED0A1E, off: 0x00000000 }
+      - { address: 0x000F2C00, on: 0x00940094, off: 0x00000000 }
+      - { address: 0x000F2C04, on: 0x01000101, off: 0x00000000 }
+      - { address: 0x000F2C08, on: 0x6D028097, off: 0x00000000 }
+      - { address: 0x000F2C0C, on: 0x08290015, off: 0x00000000 }
+      - { address: 0x000F2C10, on: 0x80018001, off: 0x00000000 }
+      - { address: 0x000F2C14, on: 0x08290015, off: 0x00000000 }
+      - { address: 0x000F2C18, on: 0x80018001, off: 0x00000000 }
+      - { address: 0x000F2C1C, on: 0x05000000, off: 0x00000000 }
+      - { address: 0x000F2200, on: 0x000F2400, off: 0x00000000 }
+      - { address: 0x00256410, on: 0x0C03C800, off: 0x0C09585E }
+    vu1:
+      - micro: 0x3738
+        match:
+          - { micro: 0x0B80, words: [0x8000033C, 0x01E00283, 0x5C004034, 0x000002FF] }
+          - { micro: 0x0ED8, words: [0x10010340, 0x01E001C3, 0x5C004031, 0x01E00203] }
+          - { micro: 0x1C08, words: [0x01FC0804, 0x000002FF, 0x01FD0805, 0x000002FF] }
+          - { micro: 0x1D98, words: [0x1002000C, 0x000002FF, 0x800110B4, 0x000002FF] }
+          - { micro: 0x1DE8, words: [0x01E81000, 0x000002FF, 0x01E41804, 0x000002FF] }
+          - { micro: 0x1F60, words: [0x01E10800, 0x000002FF, 0x01E30801, 0x000002FF] }
+          - { micro: 0x2938, words: [0x10090000, 0x000002FF, 0x5C004046, 0x000002FF] }
+          - { micro: 0x2C48, words: [0x5C004017, 0x000002FF, 0x8000033C, 0x004000C3] }
+          - { micro: 0x2D50, words: [0x24020820, 0x000002FF, 0x5201001D, 0x000002FF] }
+          - { micro: 0x2DC8, words: [0x80090874, 0x000002FF, 0x8000033C, 0x000002FF] }
+          - { micro: 0x2E48, words: [0x420F07EF, 0x00400103, 0x10010020, 0x01A0011B] }
+          - { micro: 0x2EA8, words: [0x10010090, 0x000002FF, 0x800673FC, 0x000002FF] }
+        words: [
+          0x800A06BC, 0x000002FF, 0x100B50C0, 0x000002FF, 0x420F04C9, 0x000002FF, 0x800106BD, 0x000002FF,
+          0x800155F2, 0x000002FF, 0x80025832, 0x000002FF, 0x420F04FE, 0x000002FF, 0x08830091, 0x000002FF,
+          0x800203B0, 0x000002FF, 0x08810091, 0x000002FF, 0x420F048F, 0x000002FF, 0x09020091, 0x000002FF,
+          0x420F04C9, 0x000002FF, 0x10030034, 0x000002FF, 0x10090170, 0x000002FF, 0x08285000, 0x000002FF,
+          0x80065072, 0x000002FF, 0x4A0F4800, 0x000002FF, 0x80075832, 0x000002FF, 0x100901DB, 0x000002FF,
+          0x08485000, 0x000002FF, 0x8000033C, 0x000002FF, 0x4A0F4800, 0x000002FF, 0x80075832, 0x000002FF,
+          0x08810091, 0x000002FF, 0x09085000, 0x000002FF, 0x01F00806, 0x000002FF, 0x01F10807, 0x000002FF,
+          0x3F000000, 0x800002FF, 0x80065872, 0x000002FF, 0x80095872, 0x000002FF, 0x100D003F, 0x0180841E,
+          0x100C002F, 0x01808C5E, 0x800F07F2, 0x019CE728, 0x3D000000, 0x800002FF, 0x800B00B2, 0x01C0EF62,
+          0x10040000, 0x000002FF, 0x10050000, 0x000002FF, 0x5C00402A, 0x000002FF, 0x8000033C, 0x000002FF,
+          0x01C13002, 0x000002FF, 0x01C33000, 0x000002FF, 0x082A3002, 0x000002FF, 0x800630F2, 0x000002FF,
+          0x8000033C, 0x01C2093D, 0x8000033C, 0x01C3819A, 0x8000033C, 0x01C389BE, 0x8000033C, 0x0023015A,
+          0x8000033C, 0x000002FF, 0x8000033C, 0x01C23169, 0x8000033C, 0x000002FF, 0x8000033C, 0x000002FF,
+          0x8000033C, 0x000002FF, 0x8000033C, 0x01C529FF, 0x8000033C, 0x000002FF, 0x8000033C, 0x000002FF,
+          0x8000033C, 0x000002FF, 0x38030000, 0x000002FF, 0x800D18F4, 0x000002FF, 0x80041874, 0x000002FF,
+          0x80050874, 0x000002FF, 0x800418B5, 0x000002FF, 0x800510B5, 0x000002FF, 0x800C10B4, 0x000002FF,
+          0x80040170, 0x000002FF, 0x80030130, 0x000002FF, 0x5A005818, 0x000002FF, 0x8000033C, 0x000002FF,
+          0x58005008, 0x000002FF, 0x8000033C, 0x000002FF, 0x52010005, 0x000002FF, 0x8000033C, 0x000002FF,
+          0x50020004, 0x000002FF, 0x8000033C, 0x000002FF, 0x0A264800, 0x000002FF, 0x800948F2, 0x000002FF,
+          0x0A2F37FF, 0x000002FF, 0x800847F2, 0x000002FF, 0x8000033C, 0x000002FF, 0x5A0047D8, 0x000002FF,
+          0x8000033C, 0x000002FF, 0x0A204800, 0x000002FF, 0x8000033C, 0x000002FF, 0x800076FC, 0x000002FF,
+          0x800D06BC, 0x000002FF, 0x420F0007, 0x000002FF, 0x100D68C1, 0x000002FF, 0x8000033C, 0x400002FF,
+          0x8000033C, 0x000002FF, 0x400007A6, 0x000002FF, 0x8000033C, 0x000002FF, 0x400007F1, 0x000002FF,
+          0x800B5FF2, 0x000002FF, 0x100E7800, 0x000002FF, 0x100A002F, 0x000002FF, 0x08216800, 0x000002FF,
+          0x800D68F2, 0x000002FF, 0x100B0071, 0x000002FF, 0x100C0000, 0x000002FF, 0x5001000F, 0x000002FF,
+          0x80030DF2, 0x000002FF, 0x420F000F, 0x000002FF, 0x8000033C, 0x000002FF, 0x5C0067F7, 0x000002FF,
+          0x10020070, 0x000002FF, 0x11E107FF, 0x000002FF, 0x10010801, 0x000002FF, 0x800C0875, 0x000002FF,
+          0x0B011000, 0x000002FF, 0x8000033C, 0x000002FF, 0x8000033C, 0x000002FF, 0x8000033C, 0x000002FF,
+          0x800016FC, 0x000002FF, 0x400007ED, 0x000002FF, 0x8000033C, 0x000002FF, 0x48007000, 0x000002FF,
+          0x8000033C, 0x000002FF, 0x10010040, 0x000002FF, 0x10020058, 0x000002FF, 0x810E0BFD, 0x000002FF,
+          0x808E13FD, 0x000002FF, 0x804E7BFD, 0x000002FF, 0x10070040, 0x000002FF, 0x10010003, 0x000002FF,
+          0x10090000, 0x000002FF, 0x01C11802, 0x000002FF, 0x01C31800, 0x000002FF, 0x01E21801, 0x000002FF,
+          0x800318F2, 0x000002FF, 0x8000033C, 0x000002FF, 0x816303BC, 0x01C4093D, 0x80010FF2, 0x000002FF,
+          0x8000033C, 0x000002FF, 0x8000033C, 0x000002FF, 0x8000033C, 0x01C089BF, 0x8000033C, 0x01C48169,
+          0x8000033C, 0x000002FF, 0x800003BF, 0x000002FF, 0x8000033C, 0x000002FF, 0x8000033C, 0x01C0299C,
+          0x8000033C, 0x0020019C, 0x8000033C, 0x018019DC, 0x8000033C, 0x000002FF, 0x8000033C, 0x000002FF,
+          0x8000033C, 0x01C631FF, 0x81E7337D, 0x000002FF, 0x81E7137D, 0x000002FF, 0x81E73B7D, 0x000002FF,
+          0x38020000, 0x000002FF, 0x5A000FE7, 0x000002FF, 0x80024A75, 0x000002FF, 0x800A4A74, 0x000002FF,
+          0x800800F2, 0x000002FF, 0x40000629, 0x000002FF, 0x8000033C, 0x000002FF]
+      - micro: 0x3C10
+        match:
+          - { micro: 0x1158, words: [0x800A06BC, 0x000002FF, 0x100B50C0, 0x000002FF] }
+          - { micro: 0x1228, words: [0x800A06BC, 0x000002FF, 0x100B50C0, 0x000002FF] }
+          - { micro: 0x0750, words: [0x800A06BC, 0x000002FF, 0x100B50C0, 0x000002FF] }
+          - { micro: 0x2F00, words: [0x800A06BC, 0x000002FF, 0x100B50C0, 0x000002FF] }
+          - { micro: 0x2FE8, words: [0x800A06BC, 0x000002FF, 0x100B50C0, 0x000002FF] }
+          - { micro: 0x0350, words: [0x800A06BC, 0x000002FF, 0x100B50C0, 0x000002FF] }
+          - { micro: 0x1318, words: [0x800A06BC, 0x000002FF, 0x100B50C0, 0x000002FF] }
+          - { micro: 0x13E8, words: [0x800A06BC, 0x000002FF, 0x100B50C0, 0x000002FF] }
+          - { micro: 0x1F60, words: [0x01E10800, 0x000002FF, 0x01E30801, 0x000002FF] }
+          - { micro: 0x20E8, words: [0x09040802, 0x000002FF, 0x01E10800, 0x000002FF] }
+        words: [
+          0x800A06BC, 0x000002FF, 0x10020046, 0x000002FF, 0x800155F2, 0x000002FF, 0x10040040, 0x000002FF,
+          0x09030800, 0x000002FF, 0x12050001, 0x000002FF, 0x100F022B, 0x000002FF, 0x0B020801, 0x000002FF,
+          0x0A800801, 0x000002FF, 0x800418F5, 0x000002FF, 0x800518F4, 0x000002FF, 0x48007800, 0x000002FF,
+          0x0B030800, 0x000002FF, 0x800A06BC, 0x000002FF, 0x10020046, 0x000002FF, 0x800155F2, 0x000002FF,
+          0x10040040, 0x000002FF, 0x09030800, 0x000002FF, 0x12050001, 0x000002FF, 0x100F0245, 0x000002FF,
+          0x0B020801, 0x000002FF, 0x0A800801, 0x000002FF, 0x800418F5, 0x000002FF, 0x800518F4, 0x000002FF,
+          0x48007800, 0x000002FF, 0x0B030800, 0x000002FF, 0x800A06BC, 0x000002FF, 0x10020046, 0x000002FF,
+          0x800155F2, 0x000002FF, 0x10040040, 0x000002FF, 0x09030800, 0x000002FF, 0x12050001, 0x000002FF,
+          0x100F00EA, 0x000002FF, 0x0B020801, 0x000002FF, 0x0A800801, 0x000002FF, 0x800418F5, 0x000002FF,
+          0x800518F4, 0x000002FF, 0x48007800, 0x000002FF, 0x0B030800, 0x000002FF, 0x800A06BC, 0x000002FF,
+          0x10020046, 0x000002FF, 0x800155F2, 0x000002FF, 0x10040040, 0x000002FF, 0x09030800, 0x000002FF,
+          0x12050001, 0x000002FF, 0x100F05E0, 0x000002FF, 0x0B020801, 0x000002FF, 0x0A800801, 0x000002FF,
+          0x800418F5, 0x000002FF, 0x800518F4, 0x000002FF, 0x48007800, 0x000002FF, 0x0B030800, 0x000002FF,
+          0x800A06BC, 0x000002FF, 0x10020046, 0x000002FF, 0x800155F2, 0x000002FF, 0x10040040, 0x000002FF,
+          0x09030800, 0x000002FF, 0x12050001, 0x000002FF, 0x100F05FD, 0x000002FF, 0x0B020801, 0x000002FF,
+          0x0A800801, 0x000002FF, 0x800418F5, 0x000002FF, 0x800518F4, 0x000002FF, 0x48007800, 0x000002FF,
+          0x0B030800, 0x000002FF, 0x800A06BC, 0x000002FF, 0x10020046, 0x000002FF, 0x800155F2, 0x000002FF,
+          0x10040040, 0x000002FF, 0x09030800, 0x000002FF, 0x12050001, 0x000002FF, 0x100F006A, 0x000002FF,
+          0x0B020801, 0x000002FF, 0x0A800801, 0x000002FF, 0x800418F5, 0x000002FF, 0x800518F4, 0x000002FF,
+          0x48007800, 0x000002FF, 0x0B030800, 0x000002FF, 0x800A06BC, 0x000002FF, 0x10020046, 0x000002FF,
+          0x800155F2, 0x000002FF, 0x10040040, 0x000002FF, 0x09030800, 0x000002FF, 0x12050001, 0x000002FF,
+          0x100F0263, 0x000002FF, 0x0B020801, 0x000002FF, 0x0A800801, 0x000002FF, 0x800418F5, 0x000002FF,
+          0x800518F4, 0x000002FF, 0x48007800, 0x000002FF, 0x0B030800, 0x000002FF, 0x800A06BC, 0x000002FF,
+          0x10020046, 0x000002FF, 0x800155F2, 0x000002FF, 0x10040040, 0x000002FF, 0x09030800, 0x000002FF,
+          0x12050001, 0x000002FF, 0x100F027D, 0x000002FF, 0x0B020801, 0x000002FF, 0x0A800801, 0x000002FF,
+          0x800418F5, 0x000002FF, 0x800518F4, 0x000002FF, 0x48007800, 0x000002FF, 0x0B030800, 0x000002FF]
+    # PSXR: only the cockpit (camera 3 of Circle's four, not paused) turns with the head; all else is on the screen.
+    follow:
+      when:
+        - { pointer: 0x0040011C, offset: 0x9C, equals: 3, width: 4 }
+        - { address: 0x003770AC, equals: 0, width: 4 }
+      counter: 0x000F1240
+      frameAge: 4
+    # The field of view up and down in degrees, and the picture's height over its width.
+    lens: { fovAddress: 0x0037F530, aspect: 0.56246 }
+  fov:
+    default: game
+    levers:
+      - name: cockpit-vfov
+        address: 0x0037F530
+        encoding: f32
+        calibration:
+          model: angle
+          pairs: [[40.0, 65.81], [55.0, 85.57], [75.0, 107.51]]
+    scenes:
+      - label: cockpit
+        lever: cockpit-vfov
+        target: screen
+        ramp: 0.0
+        when:
+          - { pointer: 0x0040011C, offset: 0x9C, equals: 3, width: 4 }
+          - { address: 0x003770AC, equals: 0, width: 4 }
   projection:
     axes:
       rotation:
