@@ -14120,8 +14120,13 @@ __ri void GSRendererHW::DrawPrims(GSTextureCache::Target* rt, GSTextureCache::Ta
 		                      (PRIM->TME || PRIM->ABE) && (!hud_light || m_cached_ctx.DepthRead()) &&
 		                      !(m_r.width() * 10 >= hud_screen.width() * 9 && m_r.height() * 2 >= hud_screen.height());
 		// hudAll: NASCAR Thunder 2004 draws boxes of different q together, and its lettering a little tilted.
-		const bool hud_all = m_hud_rule == GSPsxrEyes::kHudAll && m_cached_ctx.FRAME.Block() == m_world_fbp && !m_cached_ctx.DepthRead();
+		// Vice City cuts its round map out with depth: a mask in the HUD's plane, then the streets behind it. What is flat
+		// and comes right after a piece of the HUD is one too.
+		const bool hud_cut = m_hud_run && m_cached_ctx.DepthRead() && m_vt.m_eq.z && PRIM->TME && (PRIM->FST || m_vt.m_eq.q);
+		const bool hud_all = m_hud_rule == GSPsxrEyes::kHudAll && m_cached_ctx.FRAME.Block() == m_world_fbp &&
+		                     (!m_cached_ctx.DepthRead() || hud_cut);
 		const bool hud_flat = (hud_piece || hud_all) && hud_moves && !psxr_eyes && !m_mirror_draw && !stays(m_r);
+		m_hud_run = hud_flat;
 		if (hud_moves && !psxr_eyes && m_hud_log == 1) [[unlikely]]
 			Console.WriteLnFmt("(VR)   {} hud {} model {} blend {}{}{}{}, one picture", s_n, hud_flat, hud_model,
 				static_cast<u32>(hud_blend.A), static_cast<u32>(hud_blend.B), static_cast<u32>(hud_blend.C), static_cast<u32>(hud_blend.D));
@@ -14598,6 +14603,7 @@ void GSRendererHW::LatchHeadMove(bool new_picture)
 	};
 	m_hud_scale = GSVector2(scale(GSPsxrEyes::s_hud_spacing_x), scale(GSPsxrEyes::s_hud_spacing_y));
 	m_hud_rule = GSPsxrEyes::s_hud_rule.load(std::memory_order_relaxed);
+	m_hud_run = false;
 	if (m_hud_rule == GSPsxrEyes::kHudNone)
 		m_hud_scale = GSVector2(1.0f, 1.0f);
 	m_world_view_last = m_world_view;

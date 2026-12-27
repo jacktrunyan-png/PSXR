@@ -261,6 +261,7 @@ private:
 	/// box stay together. LatchHeadMove takes the setting, one value for a whole game picture.
 	GSVector2 m_hud_scale = GSVector2(1.0f, 1.0f);
 	int m_hud_rule = 0; ///< GSPsxrEyes::HudRule, latched with it
+	bool m_hud_run = false; ///< the last draw was a piece of the HUD, moved to its place
 	int m_hud_log = 0; ///< PSXR_IMMERSIVE_LOG: 1 while a game picture's draws are logged
 	/// The view: the biggest scissor the world was drawn with in this game picture, and in the one before.
 	GSVector4i m_world_view = {};
