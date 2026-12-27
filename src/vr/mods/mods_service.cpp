@@ -3576,7 +3576,7 @@ void LibretroBeforeFrame(Libretro::LibretroCore& core, bool no_codes) {
             const bool ok = core.SetOption("armsx2_ini", ini);
             VR_LOG_INFO("mods: armsx2_ini %s%s", ini.c_str(), ok ? "" : ": the core has no such option");
         }
-        if (w.console == "PS1" || w.console == "PSP") {
+        if (w.console == "PS1" || w.console == "PSP" || w.console == "PS2") {
             if (new_wanted && (g_libretro.codes > 0 || !w.codes.empty())) {
                 const bool reset = core.ResetCheats();
                 VR_LOG_INFO("mods: core cheats reset (%u before, %zu now): %s", g_libretro.codes,
@@ -3629,7 +3629,7 @@ void LibretroBeforeFrame(Libretro::LibretroCore& core, bool no_codes) {
                     const bool ok = core.SetOption("psxr_ps1_ini", ini);
                     VR_LOG_INFO("mods: psxr_ps1_ini \"%s\": %s", ini.c_str(), ok ? "set" : "no such option");
                 }
-            } else if (new_wanted && w.custom_textures >= 0 && w.custom_textures != g_libretro.textures) {
+            } else if (w.console == "PSP" && new_wanted && w.custom_textures >= 0 && w.custom_textures != g_libretro.textures) {
                 g_libretro.textures = w.custom_textures;
                 const bool ok = core.SetOption("ppsspp_texture_replacement",
                                                w.custom_textures ? "enabled" : "disabled");
