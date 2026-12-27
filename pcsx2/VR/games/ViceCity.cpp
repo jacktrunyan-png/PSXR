@@ -117,6 +117,7 @@ namespace VR::GameDriver::Games
 		constexpr uint32_t kCamMode = 0x005BB0AC, kCamSize = 0x1CC;
 		constexpr uint32_t kPlayer = 0x005D13C0;
 		constexpr uint32_t kPedCar = 0x3BC, kPedInCar = 0x3C0;
+		constexpr uint32_t kCast = 0x006CB3E0, kModels = 0x00610990; // a cutscene's figures; every model's description
 		constexpr uint32_t kPedClump = 0x44, kPedState = 0x258, kPedHealth = 0x368, kPedGuns = 0x41C, kPedGunSlot = 0x518, kGunSize = 0x18;
 		constexpr uint32_t kGunInfo = 0x004DFCA0, kGunInfoSize = 100; // its way of firing, range, rate, ...; muzzle at +0x28
 		constexpr uint32_t kFireGun = 0x00158700; // (gun, who, muzzle)
@@ -189,6 +190,8 @@ namespace VR::GameDriver::Games
 			kFlame,
 			kHudStart,
 			kHudEnd,
+			kDrawActor, // a cutscene's figure is about to be drawn
+			kWideBars,
 		};
 
 		// ---- what is going on ----
@@ -198,6 +201,7 @@ namespace VR::GameDriver::Games
 			Flat, // the game's own camera, on the screen
 			Foot,
 			Car,
+			Cut, // a cutscene, from Tommy's head
 		};
 
 		enum CallKind
@@ -286,10 +290,18 @@ namespace VR::GameDriver::Games
 			bool car_gun = false;
 			bool radio_touched = false;
 
+			// A cutscene: Tommy's figure in it, and the eyes' place on it.
+			uint32_t actor = 0;
+			bool actor_near = false, actor_fresh = true, actor_head = false;
+			V3 actor_eye, actor_off;
+			float actor_faces = 0;
+			int actor_turn = 0;
+
 			float duck = 0; // how far below his standing height Tommy's head is
 			float narrow = 0;
 			bool turn_to = false;
 			uint32_t steps = 0;
+			uint32_t gp = 0; // where the game's small data are
 			bool trigger_held = false;
 			uint32_t next_shot = 0; // the game's clock, ms
 			float kick = 0;         // the gun's jump, 1 fading to 0
@@ -316,6 +328,7 @@ namespace VR::GameDriver::Games
 			bool turn_body = true;
 			bool glare = false;
 			bool watch = false;    // the game's display only while the left wrist is looked at
+			bool scenes = true;    // cutscenes from Tommy's head
 			bool comfort = false;  // a narrower view while the stick turns
 		};
 		Settings s_set;
@@ -427,6 +440,19 @@ namespace VR::GameDriver::Games
 				}
 				else if (k == "meet")
 					s_dev_meet = d.v[0];
+				else if (k == "blips") // the places on the radar, and where he is
+				{
+					const V3 me = Get<V3>(Get<uint32_t>(kPlayer) + 0x30);
+					Log("he is at %.1f %.1f %.1f", me.x, me.y, me.z);
+					for (uint32_t a = 0x00500000; a < 0x00780000; a += 4)
+					{
+						const V3 p = Get<V3>(a);
+						const float d = std::hypot(p.x - me.x, p.y - me.y);
+						if (d > 1.5f && d < 40 && std::abs(p.z - me.z) < 3 && p.z == p.z && Get<float>(a - 4) != p.x)
+							Log("at %x: %.2f %.2f %.2f, %.1f away; around it %x %x %x %x", a, p.x, p.y, p.z, d, Get<uint32_t>(a - 8), Get<uint32_t>(a - 4),
+								Get<uint32_t>(a + 12), Get<uint32_t>(a + 16));
+					}
+				}
 				else if (k == "give")
 					std::memcpy(s_dev_give, d.v, sizeof(s_dev_give));
 				else if (k == "bike")
@@ -486,6 +512,24 @@ namespace VR::GameDriver::Games
 
 		// ---- where the eyes are ----
 
+		/// Tommy's figure in the cutscene that plays, 0 where he has none.
+		uint32_t Actor()
+		{
+			const uint32_t count = g.gp ? Get<uint32_t>(g.gp - 0x7A0) : 0;
+			if (count > 60)
+				return 0;
+			for (uint32_t i = 0; i < count; i++)
+			{
+				const uint32_t o = Get<uint32_t>(kCast + 4 * i);
+				if (!Pointer(o) || !Pointer(Get<uint32_t>(o + kPedClump)))
+					continue;
+				const uint32_t info = Get<uint32_t>(kModels + 4 * Get<uint16_t>(o + 0x54));
+				if (Pointer(info) && Get<uint32_t>(info + 4) == 0x6C707363 && Get<uint16_t>(info + 8) == 0x7961) // "csplay"
+					return o;
+			}
+			return 0;
+		}
+
 		Scene SceneNow()
 		{
 			const uint32_t ped = Get<uint32_t>(kPlayer);
@@ -496,9 +540,18 @@ namespace VR::GameDriver::Games
 				return Scene::Flat;
 			switch (Get<int16_t>(kCamMode + kCamSize * cam))
 			{
+				case 17: // a cutscene
+				{
+					// From his own head while the picture is of the place he is in; the rest stays on the screen.
+					const uint32_t actor = s_set.scenes ? Actor() : 0;
+					if (!actor)
+						return Scene::Flat;
+					const V3 at = Get<V3>(actor + 0x30);
+					const float far = Length(Get<V3>(kCamera + kCamSize * cam + 0x304) - at);
+					return Finite(at) && far < (g.scene == Scene::Cut ? 13.0f : 9.0f) ? Scene::Cut : Scene::Flat;
+				}
 				case 0:
 				case 15: // a scripted shot
-				case 17: // a cutscene
 					return Scene::Flat;
 				default:
 					break;
@@ -536,6 +589,11 @@ namespace VR::GameDriver::Games
 				const V3 seat = g.seat_known ? g.seat : car.In(Get<V3>(ped + 0x30) - Get<V3>(g.car + 0x30));
 				room.turn = car * Heading(-g.head_yaw_from);
 				room.eye = Get<V3>(g.car + 0x30) + car * (seat + V3{0, 0.12f, 0.62f});
+			}
+			else if (g.scene == Scene::Cut)
+			{
+				room.turn = Heading(g.heading - g.head_yaw_from);
+				room.eye = g.actor_eye;
 			}
 			else
 			{
@@ -663,7 +721,7 @@ namespace VR::GameDriver::Games
 		void DressTommy(uint32_t ped)
 		{
 			Bones b;
-			if (!g.drawn || g.scene == Scene::Flat || !b.Read(ped))
+			if (!g.drawn || g.scene == Scene::Flat || g.scene == Scene::Cut || !b.Read(ped))
 				return;
 			{
 				// His head as the game has it: down when he crouches or falls.
@@ -712,6 +770,95 @@ namespace VR::GameDriver::Games
 					at = at - turn.f * (0.03f * g.kick);
 				}
 				PutArm(b, h == 1, at, turn, body);
+			}
+		}
+
+		// ---- in a cutscene ----
+
+		/// Where he is in the scene now: his body's place, and the head above it as it is held on the whole. The nods and the
+		/// steps of the acting don't shake the eyes; a new shot puts them there at once.
+		void FollowActor()
+		{
+			const uint32_t actor = Actor();
+			if (!actor)
+				return;
+			const V3 at = Get<V3>(actor + 0x30);
+			const float faces = g.actor_head ? g.actor_faces : HeadingOf(GetBasis(actor).f);
+			const V3 to = at + (g.actor_head ? g.actor_off : V3{0, 0, 0.66f});
+			if (!Finite(to))
+				return;
+			// Which way he faces is known once he has been drawn.
+			if (g.actor_fresh || actor != g.actor || Length(to - g.actor_eye) > 1.2f)
+			{
+				g.actor = actor;
+				g.actor_fresh = !g.actor_head;
+				g.actor_eye = to;
+				g.heading = faces;
+				g.actor_turn = 0;
+				Calibrate();
+				return;
+			}
+			g.actor_eye = g.actor_eye + (to - g.actor_eye) * 0.12f;
+			// He has turned well away, and stays so: the room turns after him, at once.
+			g.actor_turn = std::abs(Wrap(faces - g.heading)) > 1.2f ? g.actor_turn + 1 : 0;
+			if (g.actor_turn > 45)
+			{
+				g.actor_turn = 0;
+				g.heading = faces;
+			}
+		}
+
+		/// His figure is about to be drawn: where the head is, and then no head before the eyes.
+		void DressActor(uint32_t o)
+		{
+			if (g.scene != Scene::Cut || o != Actor())
+				return;
+			// The clump's skeleton, faces and fingers and all.
+			const uint32_t frame = Get<uint32_t>(Get<uint32_t>(o + kPedClump) + 4);
+			for (uint32_t f = Get<uint32_t>(frame + 0x98); Pointer(f); f = Get<uint32_t>(f + 0x9C))
+			{
+				for (uint32_t p = 0xA0; p < 0xC0; p += 4)
+				{
+					const uint32_t s = Get<uint32_t>(f + p);
+					const uint32_t count = Pointer(s) ? Get<uint32_t>(s + 4) : 0;
+					const uint32_t m = count ? Get<uint32_t>(s + 0x28) : 0, ids = count ? Get<uint32_t>(s + 0x30) : 0;
+					if (count < 20 || count > 80 || !Pointer(m) || !Pointer(ids))
+						continue;
+					V3 head, neck, spine;
+					Basis chest;
+					for (uint32_t i = 0; i < count; i++)
+					{
+						const uint32_t id = Get<uint32_t>(ids + 16 * i);
+						if (id == kHead || id == kNeck || id == kSpine)
+							(id == kHead ? head : id == kNeck ? neck : spine) = Get<V3>(m + 0x40 * i + 0x30);
+						if (id == kSpine)
+							chest = GetBasis(m + 0x40 * i); // r up along it, f out of it
+					}
+					const V3 at = Get<V3>(o + 0x30);
+					// Lying back, it is his feet that are ahead.
+					V3 ahead = chest.f - chest.r * std::clamp(chest.f.z, 0.0f, 1.0f);
+					ahead.z = 0;
+					if (!Finite(ahead) || Length(ahead) < 0.1f)
+						return;
+					const V3 off = head - at + Unit(ahead) * 0.08f + V3{0, 0, 0.09f};
+					if (s_dev_on && g.pictures % 60 == 0)
+						Log("actor at %.1f %.1f %.1f, head %.2f %.2f %.2f from it", at.x, at.y, at.z, off.x, off.y, off.z);
+					if (!Finite(off) || Length(off) > 2.0f)
+						return;
+					g.actor_off = g.actor_head ? g.actor_off + (off - g.actor_off) * 0.06f : off;
+					g.actor_head = true;
+					g.actor_faces = HeadingOf(ahead);
+					const V3 stump = neck - Unit(neck - spine) * 0.03f;
+					for (uint32_t i = 0; i < count; i++)
+					{
+						const uint32_t id = Get<uint32_t>(ids + 16 * i);
+						if (id != kHead && id != kNeck && id < 5000)
+							continue;
+						PutBasis(m + 0x40 * i, Basis{{0, 0, 0}, {0, 0, 0}, {0, 0, 0}});
+						Put(m + 0x40 * i + 0x30, stump);
+					}
+					return;
+				}
 			}
 		}
 
@@ -1061,7 +1208,7 @@ namespace VR::GameDriver::Games
 				CallDone(r);
 			else
 			{
-				if (r.get(4) != ped || g.scene == Scene::Flat || !g.calibrated)
+				if (r.get(4) != ped || g.scene == Scene::Flat || g.scene == Scene::Cut || !g.calibrated)
 					return;
 				g.kept_a0 = r.get(4);
 				g.kept_ra = r.get(31);
@@ -1465,6 +1612,8 @@ namespace VR::GameDriver::Games
 				Log("scene %d (camera mode %d)", static_cast<int>(now), Get<int16_t>(kCamMode + kCamSize * Get<uint8_t>(kActiveCam)));
 				g.scene_before = g.scene;
 				g.scene = now;
+				g.actor_fresh = true;
+				g.actor_head = false;
 				g.drawn = false;
 				g.car_gun = g.armed = false;
 				g.wheel[0] = g.wheel[1] = false;
@@ -1510,6 +1659,8 @@ namespace VR::GameDriver::Games
 			Scope();
 			if (now == Scene::Flat)
 				return;
+			if (now == Scene::Cut)
+				FollowActor();
 			if (now == Scene::Foot)
 				Pockets(ped);
 			if (now == Scene::Car)
@@ -1561,7 +1712,7 @@ namespace VR::GameDriver::Games
 				if (g.turn_to)
 					Put(ped + 0x38C, look);
 			}
-			if (now == Scene::Foot)
+			if (now == Scene::Foot || now == Scene::Cut)
 			{
 				if (s_set.smooth_turn)
 				{
@@ -1582,6 +1733,7 @@ namespace VR::GameDriver::Games
 		/// The game's camera is done for this picture: Tommy's eyes in its place.
 		void TakeCamera(Regs& r)
 		{
+			g.gp = r.get(28);
 			if (r.get(17) != kCamera || g.scene == Scene::Flat || SceneNow() != g.scene || !g.calibrated)
 				return;
 			const uint32_t ped = Get<uint32_t>(kPlayer);
@@ -1604,7 +1756,7 @@ namespace VR::GameDriver::Games
 					HandNow(room, h, g.hand_at[h], g.hand_turn[h]);
 			}
 			// The left stick walks where the head looks.
-			if (std::hypot(look.f.x, look.f.y) > 0.05f)
+			if (g.scene != Scene::Cut && std::hypot(look.f.x, look.f.y) > 0.05f)
 				Put(kCameraHeading, std::atan2(look.f.x, look.f.y));
 			float tan_h = s_set.lens > 0.1f ? s_set.lens : std::clamp(g.in.view_tan > 0.1f ? g.in.view_tan : 1.2f, 0.7f, 1.5f);
 			tan_h += (std::min(tan_h, 0.7f) - tan_h) * g.narrow;
@@ -1651,6 +1803,7 @@ namespace VR::GameDriver::Games
 			s_set.glare = on("glare", false);
 			s_set.watch = on("watch_display", false);
 			s_set.comfort = on("comfort_view", false);
+			s_set.scenes = on("first_person_scenes", true);
 			for (const uint32_t ring : kFlares)
 				Put<int16_t>(ring, s_set.glare ? 1 : 0);
 			s_set.grip_back = std::clamp(Setting("grip_back", 0.09f), -0.2f, 0.3f);
@@ -1669,7 +1822,8 @@ namespace VR::GameDriver::Games
 				ok = ok && host->hook(pc, 0x0C0AB6A4, kBullet);
 			ok = ok && host->hook(0x00150414, 0x1040002C, kRocketMuzzle) && host->hook(0x00149F78, 0x27A40100, kRocketTurn) &&
 			     host->hook(0x0014A194, 0xE4F5006C, kThrowSpeed) && host->hook(0x001500C4, 0x8E250000, kFlame) &&
-			     host->hook(0x00277A8C, 0x0C09DCB0, kHudStart) && host->hook(0x00277A94, 0x3C01005C, kHudEnd);
+			     host->hook(0x00277A8C, 0x0C09DCB0, kHudStart) && host->hook(0x00277A94, 0x3C01005C, kHudEnd) &&
+			     host->hook(0x00350690, 0x08077680, kDrawActor) && host->hook(0x00277320, 0x0C092B74, kWideBars);
 			// Crossing to the other island: no loading picture and no wait; the game goes on, and the buildings come in as they
 			// are read. Only the ground he is about to stand on is still waited for, and that alone.
 			if (Setting("island_stop", 0) == 0)
@@ -1721,7 +1875,7 @@ namespace VR::GameDriver::Games
 				g.kept_mode = Get<int16_t>(mode);
 				Put<int16_t>(mode, 7);
 			}
-			else if (g.scene != Scene::Flat && s_set.watch && !WatchSeen())
+			else if (g.scene != Scene::Flat && g.scene != Scene::Cut && s_set.watch && !WatchSeen())
 				r.jump = r.pc + 8;
 		}
 
@@ -1764,6 +1918,13 @@ namespace VR::GameDriver::Games
 				case kFlame:
 					AimOther(id, r);
 					break;
+				case kDrawActor:
+					DressActor(r.get(4));
+					break;
+				case kWideBars:
+					if (g.scene == Scene::Cut) // no black bars across the eyes
+						r.jump = r.pc + 8;
+					break;
 				case kHudStart:
 				case kHudEnd:
 					Display(id == kHudStart, r);
@@ -1780,7 +1941,7 @@ namespace VR::GameDriver::Games
 				std::lock_guard lock(s_dev_mutex);
 				in = s_dev_input;
 			}
-			if (scene == Scene::Flat)
+			if (scene == Scene::Flat || scene == Scene::Cut)
 			{
 				s_pad_turn.store(0, std::memory_order_relaxed);
 				if (s_dev_on && (in.buttons & kA))

@@ -38,6 +38,7 @@ constexpr Switch kViceCity[] = {
     {"watch_display", "Display on Your Wrist", "The map and health only while you look at your left wrist", false},
     {"glare", "Sun Glare", "The rings of light across the lens", false},
     {"trails", "Motion Trails", "The original game's blur", false},
+    {"first_person_scenes", "Cutscenes as Tommy", "From his head while he's in the picture", true},
     {"island_stop", "Stop Between the Islands", "The original loading picture; from the next start", false},
 };
 
