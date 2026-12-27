@@ -127,6 +127,8 @@ unsigned ButtonMask(const std::string& list)
     {"left", RETRO_DEVICE_ID_JOYPAD_LEFT},   {"right", RETRO_DEVICE_ID_JOYPAD_RIGHT},
     {"a", RETRO_DEVICE_ID_JOYPAD_A},         {"x", RETRO_DEVICE_ID_JOYPAD_X},
     {"l", RETRO_DEVICE_ID_JOYPAD_L},         {"r", RETRO_DEVICE_ID_JOYPAD_R},
+    {"l2", RETRO_DEVICE_ID_JOYPAD_L2},       {"r2", RETRO_DEVICE_ID_JOYPAD_R2},
+    {"l3", RETRO_DEVICE_ID_JOYPAD_L3},       {"r3", RETRO_DEVICE_ID_JOYPAD_R3},
   };
   unsigned mask = 0;
   size_t pos = 0;
