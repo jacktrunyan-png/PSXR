@@ -31,6 +31,7 @@
 #include "vr/diorama/core_layers_state.h"
 #include "vr/foveation/foveation_state.h"
 #include "vr/framegen/dll_files.h"
+#include "vr/input/gamepad.h"
 #include "vr/input/pad_filter.h"
 #include "vr/log.h"
 #include "vr/menu/menu_settings.h"
@@ -304,6 +305,7 @@ struct VrShell::State {
         hud.Frame(in, out);
     }
     In::PadFilter filter;
+    In::GamepadFilter gamepad; // a paired gamepad (vr/input/gamepad.h)
     // PSXR next: Azahar VR's in-game menu (vr_shared), its panel and input (shared_menu).
     SharedMenu::Panel menu;
     /// PSXR next-files: Azahar's game keyboard over the menu (Search, Add Cheat), on the menu's
@@ -2227,6 +2229,24 @@ void VrShell::OnFrame(const FrameInput& in, FrameOverlay* out) {
     // beam on the stats holds them, and that hand's grip and stick reach neither the screen's grip
     // nor the game.
     Fx::InputFrame taken = in.have_input && in.input ? *in.input : kNone;
+    // A paired gamepad works the open menu as the Frame's own buttons do: the D-pad or the left
+    // stick moves through the games, A starts one, X its options, View held closes the menu.
+    const In::GamepadState gamepad_state = In::GetGamepad();
+    if (in.have_input && in.input && st.IsOpen() && gamepad_state.connected) {
+        const auto held = [&](unsigned id) { return (gamepad_state.buttons & In::JoypadBit(id)) != 0; };
+        taken.a = taken.a || held(RETRO_DEVICE_ID_JOYPAD_B);
+        taken.b = taken.b || held(RETRO_DEVICE_ID_JOYPAD_A);
+        taken.x = taken.x || held(RETRO_DEVICE_ID_JOYPAD_Y);
+        taken.menu = taken.menu || held(RETRO_DEVICE_ID_JOYPAD_SELECT);
+        taken.dpad_up = taken.dpad_up || held(RETRO_DEVICE_ID_JOYPAD_UP);
+        taken.dpad_down = taken.dpad_down || held(RETRO_DEVICE_ID_JOYPAD_DOWN);
+        taken.dpad_left = taken.dpad_left || held(RETRO_DEVICE_ID_JOYPAD_LEFT);
+        taken.dpad_right = taken.dpad_right || held(RETRO_DEVICE_ID_JOYPAD_RIGHT);
+        if (std::hypot(gamepad_state.left_x, gamepad_state.left_y) >
+            std::hypot(taken.hand[0].stick.x, taken.hand[0].stick.y)) {
+            taken.hand[0].stick = {gamepad_state.left_x, -gamepad_state.left_y}; // OpenXR: up is +
+        }
+    }
     Fx::Posef head{{0, 0, 0, 1}, {0, 0, 0}};
     const bool head_valid = HeadNow(in, &head);
     st.stats.TakeInput(st.WhereNow(), taken, in.have_input, head_valid, head);
@@ -2235,6 +2255,7 @@ void VrShell::OnFrame(const FrameInput& in, FrameOverlay* out) {
     const Fx::InputFrame& input = taken;
     if (!in.have_input && st.had_input) {
         st.filter.Reset(); // not FOCUSED: nothing held counts
+        st.gamepad.Reset();
     }
     st.had_input = in.have_input;
     // PSXR display: a new session (a new shell, or the runtime began again): the window's and
@@ -2301,6 +2322,11 @@ void VrShell::OnFrame(const FrameInput& in, FrameOverlay* out) {
         game_pad.analog[0][1] = o.left_y;
         game_pad.analog[1][0] = o.right_x;
         game_pad.analog[1][1] = o.right_y;
+        // The paired gamepad beside them.
+        const In::GamepadFilter::Output g = st.gamepad.Update(gamepad_state, in.now_ns, st.IsOpen());
+        game_pad.joypad |= g.joypad;
+        In::AddStick(&game_pad.analog[0][0], &game_pad.analog[0][1], g.left_x, g.left_y);
+        In::AddStick(&game_pad.analog[1][0], &game_pad.analog[1][1], g.right_x, g.right_y);
         // Azahar VR's controls.cpp: "Stopping..." from half the View hold, taken back if View is
         // let go first (PadFilter's `stopping` is above 0 from half the hold on).
         if (!st.IsOpen()) {
@@ -2315,7 +2341,7 @@ void VrShell::OnFrame(const FrameInput& in, FrameOverlay* out) {
                 st.stopping_shown = false;
             }
         }
-        if (o.events.open_menu && !st.IsOpen()) {
+        if ((o.events.open_menu || g.open_menu) && !st.IsOpen()) {
             // PSXR qt-cores: no game (pcsx2-qt idle in VR): the Games tab, a game's buttons
             // would do nothing.
             st.Open(input, true, st.core ? Menu::Tab::Main : Menu::Tab::Games);

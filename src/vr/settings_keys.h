@@ -341,6 +341,10 @@ inline constexpr int kRefreshRateDefault = 90;
 #else
 inline constexpr int kRefreshRateDefault = 120;
 #endif
+/// Asks the headset for its high sustained CPU and GPU speeds (XR_EXT_performance_settings). No row
+/// in the menu: for psxr.ini. Off: the runtime chooses, as always.
+inline constexpr const char* kHighClocks = "VR/high_clocks";
+inline constexpr bool kHighClocksDefault = false;
 /// Dynamic Resolution (Azahar's vr_dynamic_resolution): the internal resolution goes down a step
 /// while the GPU misses frames and back up when it holds them, never under the Internal
 /// Resolution setting (vr/dynamic_resolution.h). Global, as Azahar's.

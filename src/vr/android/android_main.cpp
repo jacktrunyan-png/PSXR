@@ -26,6 +26,7 @@
 
 #include "libretro.h"
 #include "vr/audio/audio_output.h"
+#include "vr/input/gamepad.h"
 #include "vr/mods/http.h"
 
 int PsxrVrHostMain(int argc, char* argv[]);
@@ -330,6 +331,14 @@ extern "C" JNIEXPORT jint JNICALL Java_io_github_simplysanatori_psxr_PsxrActivit
     }
     __android_log_print(ANDROID_LOG_INFO, kTag, "psxr-vrhost returned %d", rc);
     return rc;
+}
+
+/// PsxrActivity: a paired gamepad's buttons (libretro's bits), sticks and triggers.
+extern "C" JNIEXPORT void JNICALL Java_io_github_simplysanatori_psxr_PsxrActivity_nativeGamepad(
+    JNIEnv*, jclass, jboolean connected, jint buttons, jfloat left_x, jfloat left_y, jfloat right_x,
+    jfloat right_y, jfloat left_trigger, jfloat right_trigger) {
+    PSXR::VR::Input::SetGamepad({connected == JNI_TRUE, static_cast<uint32_t>(buttons), left_x,
+                                 left_y, right_x, right_y, left_trigger, right_trigger});
 }
 
 /// onResume: the restart is there again.

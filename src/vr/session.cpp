@@ -211,6 +211,10 @@ bool Runtime::CreateInstance() {
         enabled_extensions.emplace_back(XrActions::kFrameControllerExtension);
     }
 #ifdef __ANDROID__
+    if (options.settings && options.settings->GetBool(Keys::kHighClocks, Keys::kHighClocksDefault) &&
+        offers(XR_EXT_PERFORMANCE_SETTINGS_EXTENSION_NAME)) {
+        enabled_extensions.emplace_back(XR_EXT_PERFORMANCE_SETTINGS_EXTENSION_NAME);
+    }
     // PSXR android: the activity for the instance; the XR Elite's controllers by their own profile.
     if (options.android_vm && options.android_activity &&
         offers(XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME)) {
@@ -627,6 +631,15 @@ void Runtime::OnState(XrSessionState new_state) {
             VR_LOG_ERROR("xr: xrBeginSession: %s", ResultName(r));
         } else {
             running = true;
+            if (HasExtension(XR_EXT_PERFORMANCE_SETTINGS_EXTENSION_NAME) &&
+                xr.xrPerfSettingsSetPerformanceLevelEXT) {
+                const XrResult cpu = xr.xrPerfSettingsSetPerformanceLevelEXT(
+                    session, XR_PERF_SETTINGS_DOMAIN_CPU_EXT, XR_PERF_SETTINGS_LEVEL_SUSTAINED_HIGH_EXT);
+                const XrResult gpu = xr.xrPerfSettingsSetPerformanceLevelEXT(
+                    session, XR_PERF_SETTINGS_DOMAIN_GPU_EXT, XR_PERF_SETTINGS_LEVEL_SUSTAINED_HIGH_EXT);
+                VR_LOG_INFO("xr: high clocks asked for: CPU %s, GPU %s", ResultName(cpu),
+                            ResultName(gpu));
+            }
         }
         break;
     }

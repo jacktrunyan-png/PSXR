@@ -20,6 +20,10 @@ import android.os.Looper;
 import android.os.Process;
 import android.provider.Settings;
 import android.util.Log;
+import android.hardware.input.InputManager;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.WindowManager;
 
 import java.io.File;
@@ -58,6 +62,147 @@ public class PsxrActivity extends Activity {
     private static native int nativeRun(Activity activity, String nativeLibDir, String filesDir,
                                         String dataDir, boolean probeOnly);
     private static native void nativeResumed();
+    private static native void nativeGamepad(boolean connected, int buttons, float leftX,
+                                             float leftY, float rightX, float rightY,
+                                             float leftTrigger, float rightTrigger);
+
+    // ---- A paired gamepad (an Xbox controller over Bluetooth): vr/input/gamepad.h ----
+    // The one that was used last counts. All of it on the UI thread.
+
+    private static final int VENDOR_META = 0x2833; // the headset's own controllers: OpenXR's
+    private int mPadId = -1;
+    private int mPadKeys = 0;  // buttons down, by key events
+    private int mPadHat = 0;   // the D-pad, by its axes
+    private final float[] mPadAxes = new float[6]; // left x, y, right x, y, triggers
+
+    private final InputManager.InputDeviceListener mPadListener =
+            new InputManager.InputDeviceListener() {
+        @Override
+        public void onInputDeviceAdded(int id) {}
+
+        @Override
+        public void onInputDeviceChanged(int id) {}
+
+        @Override
+        public void onInputDeviceRemoved(int id) {
+            if (id == mPadId) {
+                Log.i(TAG, "gamepad: gone");
+                mPadId = -1;
+                releasePad();
+            }
+        }
+    };
+
+    private static int joypadBit(int keyCode) { // RETRO_DEVICE_ID_JOYPAD_*
+        switch (keyCode) {
+            case KeyEvent.KEYCODE_BUTTON_A: return 1 << 0;      // Cross
+            case KeyEvent.KEYCODE_BUTTON_X: return 1 << 1;      // Square
+            case KeyEvent.KEYCODE_BUTTON_SELECT: return 1 << 2;
+            case KeyEvent.KEYCODE_BUTTON_START: return 1 << 3;
+            case KeyEvent.KEYCODE_DPAD_UP: return 1 << 4;
+            case KeyEvent.KEYCODE_DPAD_DOWN: return 1 << 5;
+            case KeyEvent.KEYCODE_DPAD_LEFT: return 1 << 6;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: return 1 << 7;
+            case KeyEvent.KEYCODE_BUTTON_B: return 1 << 8;      // Circle
+            case KeyEvent.KEYCODE_BUTTON_Y: return 1 << 9;      // Triangle
+            case KeyEvent.KEYCODE_BUTTON_L1: return 1 << 10;
+            case KeyEvent.KEYCODE_BUTTON_R1: return 1 << 11;
+            case KeyEvent.KEYCODE_BUTTON_L2: return 1 << 12;
+            case KeyEvent.KEYCODE_BUTTON_R2: return 1 << 13;
+            case KeyEvent.KEYCODE_BUTTON_THUMBL: return 1 << 14;
+            case KeyEvent.KEYCODE_BUTTON_THUMBR: return 1 << 15;
+            default: return 0;
+        }
+    }
+
+    private boolean takePad(InputDevice device) {
+        if (device == null || device.isVirtual() || device.getVendorId() == VENDOR_META
+                || !device.supportsSource(InputDevice.SOURCE_JOYSTICK)) {
+            return false;
+        }
+        if (device.getId() != mPadId) {
+            mPadId = device.getId();
+            mPadKeys = 0;
+            mPadHat = 0;
+            java.util.Arrays.fill(mPadAxes, 0.0f);
+            Log.i(TAG, "gamepad: " + device.getName());
+        }
+        return true;
+    }
+
+    private void sendPad() {
+        if (sLibsLoaded) {
+            nativeGamepad(mPadId >= 0, mPadKeys | mPadHat, mPadAxes[0], mPadAxes[1], mPadAxes[2],
+                    mPadAxes[3], mPadAxes[4], mPadAxes[5]);
+        }
+    }
+
+    private void releasePad() {
+        mPadKeys = 0;
+        mPadHat = 0;
+        java.util.Arrays.fill(mPadAxes, 0.0f);
+        sendPad();
+    }
+
+    private static boolean hasAxis(InputDevice device, int axis) {
+        return device.getMotionRange(axis, InputDevice.SOURCE_JOYSTICK) != null;
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        final int bit = joypadBit(event.getKeyCode());
+        if (bit != 0 && takePad(event.getDevice())) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                mPadKeys |= bit;
+            } else if (event.getAction() == KeyEvent.ACTION_UP) {
+                mPadKeys &= ~bit;
+            }
+            sendPad();
+            return true; // B is not Back
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        final InputDevice device = event.getDevice();
+        if (!event.isFromSource(InputDevice.SOURCE_JOYSTICK)
+                || event.getActionMasked() != MotionEvent.ACTION_MOVE || !takePad(device)) {
+            return super.dispatchGenericMotionEvent(event);
+        }
+        mPadAxes[0] = event.getAxisValue(MotionEvent.AXIS_X);
+        mPadAxes[1] = event.getAxisValue(MotionEvent.AXIS_Y);
+        final boolean named = hasAxis(device, MotionEvent.AXIS_LTRIGGER)
+                || hasAxis(device, MotionEvent.AXIS_BRAKE);
+        if (!named && hasAxis(device, MotionEvent.AXIS_RX) && hasAxis(device, MotionEvent.AXIS_Z)) {
+            // A pad Android has no layout for: Linux's own order, the triggers on Z and RZ.
+            mPadAxes[2] = event.getAxisValue(MotionEvent.AXIS_RX);
+            mPadAxes[3] = event.getAxisValue(MotionEvent.AXIS_RY);
+            mPadAxes[4] = event.getAxisValue(MotionEvent.AXIS_Z);
+            mPadAxes[5] = event.getAxisValue(MotionEvent.AXIS_RZ);
+        } else {
+            mPadAxes[2] = event.getAxisValue(MotionEvent.AXIS_Z);
+            mPadAxes[3] = event.getAxisValue(MotionEvent.AXIS_RZ);
+            mPadAxes[4] = Math.max(event.getAxisValue(MotionEvent.AXIS_LTRIGGER),
+                    event.getAxisValue(MotionEvent.AXIS_BRAKE));
+            mPadAxes[5] = Math.max(event.getAxisValue(MotionEvent.AXIS_RTRIGGER),
+                    event.getAxisValue(MotionEvent.AXIS_GAS));
+        }
+        final float hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X);
+        final float hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y);
+        mPadHat = (hatY < -0.5f ? 1 << 4 : 0) | (hatY > 0.5f ? 1 << 5 : 0)
+                | (hatX < -0.5f ? 1 << 6 : 0) | (hatX > 0.5f ? 1 << 7 : 0);
+        sendPad();
+        return true;
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus) {
+            releasePad(); // what is let go elsewhere is not heard of here
+        }
+    }
 
     private static volatile boolean sInFront = false;
 
@@ -132,6 +277,7 @@ public class PsxrActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getSystemService(InputManager.class).registerInputDeviceListener(mPadListener, mHandler);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         try {
             mUpdateTime = getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime;
@@ -217,6 +363,7 @@ public class PsxrActivity extends Activity {
     protected void onDestroy() {
         super.onDestroy();
         mDestroyed = true;
+        getSystemService(InputManager.class).unregisterInputDeviceListener(mPadListener);
         mHandler.removeCallbacksAndMessages(null);
         // The host cannot start twice in a process: the next start gets a fresh one.
         Process.killProcess(Process.myPid());
