@@ -2289,7 +2289,8 @@ namespace VR::GameDriver::Games
 				uint16_t batch;
 			};
 			std::vector<Item> items; // what this picture draws
-			uint32_t corners = 0;    // of the one being drawn
+			std::vector<uint16_t> chain; // what goes out in one piece: a chain of triangles
+			uint32_t points = 0;         // and how many points that has
 			bool hands = false;      // Tommy's new hands wait to be drawn
 			Guns::Light lamps;       // the game's, as they were for him
 			Guns::Frame bones[2][Guns::kBones];
@@ -2418,8 +2419,9 @@ namespace VR::GameDriver::Games
 		}
 
 		/// One batch into the game's memory, as its own loose vertices: place, colour, direction, picture place; 36 bytes.
-		void CabinPut(const Cabin::Batch& b, uint32_t vertices, uint32_t indices)
+		void CabinPut(const Cabin::Batch& b, uint32_t vertices)
 		{
+			CabinState& c = s_cabin;
 			V3 about, up{0, 0.4359f, 0.90f};
 			float turn = 0;
 			const auto needle = [&](const float* at, float part) {
@@ -2437,7 +2439,7 @@ namespace VR::GameDriver::Games
 			else if (b.group == Cabin::kRevs)
 				needle(Cabin::kRevsAt, s_cabin.revs / 8.0f);
 			const float cs = std::cos(turn), sn = std::sin(turn);
-			uint8_t* out = s_host->ram + vertices;
+			uint8_t* out = s_host->ram + vertices + c.points * 36;
 			for (uint32_t i = 0; i < b.count; i++, out += 36)
 			{
 				const Cabin::Vertex& v = Cabin::kVertices[b.first + i];
@@ -2456,7 +2458,15 @@ namespace VR::GameDriver::Games
 				std::memcpy(out + 12, &colour, 4);
 				std::memcpy(out + 16, rest, 20);
 			}
-			std::memcpy(s_host->ram + indices, Cabin::kIndices + b.index, 2 * b.indices);
+			const uint16_t* in = Cabin::kIndices + b.index;
+			if (!c.chain.empty())
+			{
+				c.chain.push_back(c.chain.back());
+				c.chain.push_back(static_cast<uint16_t>(c.points + in[0]));
+			}
+			for (uint32_t i = 0; i < b.indices; i++)
+				c.chain.push_back(static_cast<uint16_t>(c.points + in[i]));
+			c.points += b.count;
 		}
 
 		// ---- the new hands and guns ----
@@ -2544,8 +2554,8 @@ namespace VR::GameDriver::Games
 		}
 
 		/// One batch of a hand or the gun: posed, lit, and into the game's memory.
-		/// What faces away from the eye is left out. Gives how many corners are left, and of how many `points`.
-		uint32_t HandsPut(const CabinState::Item& item, uint32_t vertices, uint32_t indices, uint32_t& points)
+		/// What faces away from the eye is left out.
+		void HandsPut(const CabinState::Item& item, uint32_t vertices)
 		{
 			CabinState& c = s_cabin;
 			const State::Hands& w = g.hands;
@@ -2570,7 +2580,7 @@ namespace VR::GameDriver::Games
 			{
 				Guns::V at, n;
 				bool away;
-				uint16_t as; // its number among those that are drawn, from 1
+				uint16_t as; // its number in the piece that goes out, from 1
 			};
 			static std::vector<Placed> all;
 			all.resize(b.count);
@@ -2605,10 +2615,7 @@ namespace VR::GameDriver::Games
 				all[i] = {p, n, side < 0 && side * side > 0.02f * Guns::Dot(view, view) * Guns::Dot(n, n), 0};
 			}
 			const uint16_t* in = Guns::kIndices + b.index;
-			uint8_t* to = s_host->ram + indices;
-			uint32_t made = 0;
-			points = 0;
-			uint8_t* out = s_host->ram + vertices;
+			uint8_t* out = s_host->ram + vertices + c.points * 36;
 			const auto put = [&](uint16_t v) {
 				Placed& p = all[v];
 				if (!p.as)
@@ -2623,15 +2630,13 @@ namespace VR::GameDriver::Games
 					std::memcpy(out + 12, &colour, 4);
 					std::memcpy(out + 16, kRest, 20);
 					out += 36;
-					p.as = static_cast<uint16_t>(++points);
+					p.as = static_cast<uint16_t>(++c.points);
 				}
-				const uint16_t as = p.as - 1;
-				std::memcpy(to + 2 * made++, &as, 2);
+				c.chain.push_back(p.as - 1);
 			};
 			const auto hidden = [&](uint32_t t) {
 				return in[t] == in[t + 1] || in[t + 1] == in[t + 2] || in[t] == in[t + 2] || (all[in[t]].away && all[in[t + 1]].away && all[in[t + 2]].away);
 			};
-			uint16_t before = 0;
 			uint32_t last = 0; // the first triangle not yet dealt with
 			const uint32_t triangles = b.indices >= 3 ? b.indices - 2 : 0;
 			while (last < triangles)
@@ -2645,14 +2650,13 @@ namespace VR::GameDriver::Games
 				uint32_t end = last + 1, gap = 0;
 				for (uint32_t t = end; t < triangles && gap < 4; t++)
 					gap = hidden(t) ? gap + 1 : (end = t + 1, 0);
-				if (made)
+				if (!c.chain.empty())
 				{
-					put(before);
+					c.chain.push_back(c.chain.back());
 					put(in[last]);
 				}
 				for (uint32_t i = last; i < end + 2; i++)
 					put(in[i]);
-				before = in[end + 1];
 				last = end;
 			}
 			// What is hidden now gets its light anew once it shows.
@@ -2661,7 +2665,6 @@ namespace VR::GameDriver::Games
 				if (!all[i].as)
 					shades[b.First() + i] = 0;
 			}
-			return made;
 		}
 
 		/// His car's body is about to be drawn, after the people in it: this inside takes its place, drawn by the game's own
@@ -2679,7 +2682,6 @@ namespace VR::GameDriver::Games
 		}
 
 		uint32_t Points(const CabinState::Item& i) { return i.kind == CabinState::kInside ? Cabin::kBatches[i.batch].count : Guns::kBatches[i.batch].count; }
-		uint32_t Corners(const CabinState::Item& i) { return i.kind == CabinState::kInside ? Cabin::kBatches[i.batch].indices : Guns::kBatches[i.batch].indices; }
 
 		/// The city stands: the car's new inside, and his hands, go in now, where the game begins with loose triangles of its own. Any earlier,
 		/// among the city's models, and what the game draws next loses its textures.
@@ -2745,32 +2747,34 @@ namespace VR::GameDriver::Games
 						c.step = kBack;
 						continue;
 					}
-					const CabinState::Item& item = c.items[c.drawn];
-					const uint32_t count = Points(item), size = (count * 36 + Corners(item) * 2 + 15) & ~15u;
-					if (c.at + size > kLoose + kLooseSize)
+					// Every piece costs the game as much as hundreds of points do, so many go out as one.
+					constexpr uint32_t kPiece = 2000;
+					if (c.at + kPiece * 48 > kLoose + kLooseSize)
 						c.at = kLoose;
-					uint32_t points = count;
-					if (item.kind == CabinState::kInside)
-						CabinPut(Cabin::kBatches[item.batch], c.at, c.at + count * 36), c.corners = Corners(item);
-					else
-						c.corners = HandsPut(item, c.at, c.at + count * 36, points);
-					if (!c.corners) // nothing of it shows
+					c.chain.clear();
+					c.points = 0;
+					for (; c.drawn < c.items.size() && c.points + Points(c.items[c.drawn]) <= kPiece; c.drawn++)
 					{
-						c.drawn++;
-						continue;
+						const CabinState::Item& item = c.items[c.drawn];
+						if (item.kind == CabinState::kInside)
+							CabinPut(Cabin::kBatches[item.batch], c.at);
+						else
+							HandsPut(item, c.at);
 					}
+					if (c.chain.empty()) // nothing of it shows
+						continue;
+					std::memcpy(s_host->ram + c.at + c.points * 36, c.chain.data(), 2 * c.chain.size());
 					c.step = kBatch + 1;
-					return call(kLooseBegin, c.at, points, 0, 2);
+					return call(kLooseBegin, c.at, c.points, 0, 2);
 				}
 				if (c.step == kBatch + 1)
 				{
-					const CabinState::Item& item = c.items[c.drawn++];
-					const uint32_t indices = c.at + Points(item) * 36;
-					c.at += (Points(item) * 36 + c.corners * 2 + 15) & ~15u;
+					const uint32_t indices = c.at + c.points * 36, corners = static_cast<uint32_t>(c.chain.size());
+					c.at += (c.points * 36 + corners * 2 + 15) & ~15u;
 					c.step = r.get(2) ? kBatch + 2 : kBatch;
 					if (c.step == kBatch)
 						continue;
-					return call(kLooseDraw, 4, indices, c.corners, 0); // a chain
+					return call(kLooseDraw, 4, indices, corners, 0); // a chain
 				}
 				if (c.step == kBatch + 2)
 				{
