@@ -2642,8 +2642,14 @@ RETRO_API void retro_run(void)
 		// the frontend keeps the pointer for cached-frame replays.
 		VKLibretro::Frame frame;
 		auto* vulkan = static_cast<retro_hw_render_interface_vulkan*>(VKLibretro::GetHWRenderInterface());
-		if (vulkan && VKLibretro::ConsumeFrame(&frame))
+		// PSXR Immersive: a frame a little late is waited for, not left for the next retro_run, which would
+		// show it a whole vsync late and hold the GS thread till then: 17 ms of drawing would run at 30 a second.
+		// The frontend calls sooner after it, and the game's own limiter keeps it from running fast.
+		static constexpr u32 kLateFrameUs = 8000;
+		static bool last_tracked = false;
+		if (vulkan && VKLibretro::ConsumeFrame(&frame, last_tracked ? kLateFrameUs : 0))
 		{
+			last_tracked = PSXRImmersive::Tracked(frame.take);
 			// The GS present path sizes the canvas to the (aspect-expanded)
 			// merged frame, so it changes with the internal resolution — keep
 			// the frontend's geometry in sync so scaling stays correct.

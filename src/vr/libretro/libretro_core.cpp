@@ -1564,6 +1564,13 @@ bool LibretroCore::Run()
         if (fast_forward)
           next = std::max(next, std::chrono::steady_clock::now() -
                                     std::chrono::duration_cast<std::chrono::steady_clock::duration>(frame_time));
+        else if (session.vr.views_flags & RETRO_VIDEO_VIEWS_FLAG_TRACKED)
+        {
+          // ARMSX2's retro_run waits for a tracked frame that is a little late, and the next call is due sooner
+          // for it. Two frames of that at most: a slow stretch is not made up for afterwards.
+          next = std::max(next, std::chrono::steady_clock::now() -
+                                    std::chrono::duration_cast<std::chrono::steady_clock::duration>(frame_time * 2));
+        }
         const double speed = fast_forward && !last_dupe ? ff_speed.load() / 100.0 : 1.0;
         next += std::chrono::duration_cast<std::chrono::steady_clock::duration>(frame_time / speed);
         std::this_thread::sleep_until(next);

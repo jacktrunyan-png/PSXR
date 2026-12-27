@@ -34,10 +34,10 @@ SLUS-20919:
       # 0x0030BA48, "is it shown" at 0x00B69A04), taken out while the first-person camera is on.
       hudShow: { address: 0x0030BA90, expect: 0x10400130, value: 0x00000000 }
     # PSXR: the lens a frame was drawn with (PenguinScreen2's projection.frustum).
-    # Real depth: the host makes each eye's picture from the depth buffer, which is even in 1 / distance and at its
-    # nearest at the near plane, 4 cm (the world is in centimetres). One picture drawn sharp costs less than two.
-    # `unitsPerMetre: 0.01016` instead has the GS draw both eyes (it gets Q = 9841 / distance).
-    lens: { model: invtan, readback: 0x00B2ECB0, tanX: 1.000, tanY: 0.7624, depthNear: 0.04 }
+    # One picture for both eyes, drawn sharp. `depthNear: 0.04` in the lens makes each eye's own from the depth buffer
+    # (even in 1 / distance, its nearest at 4 cm, the world in centimetres); `unitsPerMetre: 0.01016` has the GS draw
+    # both eyes (it gets Q = 9841 / distance).
+    lens: { model: invtan, readback: 0x00B2ECB0, tanX: 1.000, tanY: 0.7624 }
   fov:
     default: game
     levers:

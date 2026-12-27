@@ -108,7 +108,8 @@ namespace VKLibretro
 	// PSXR desktop: the device is about to go (GS thread): the sink gets an empty frame and lets go
 	// of the published images before they are freed.
 	void NotifyClosing();
-	bool ConsumeFrame(Frame* out_frame); // true if a new frame arrived since the last consume
+	// True if a new frame arrived since the last consume. None yet: waits for it up to wait_us.
+	bool ConsumeFrame(Frame* out_frame, u32 wait_us = 0);
 
 	// Frame pacing: when enabled, PublishFrame blocks the GS thread until
 	// retro_run consumes the frame — the frontend's retro_run cadence becomes
