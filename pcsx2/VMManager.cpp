@@ -973,7 +973,13 @@ void VMManager::ApplyRoomierGameSettings()
 	const bool roomier = IsRoomierGame();
 	cdvdSetQuickDisc(roomier);
 	if (roomier)
+	{
 		EmuConfig.Cpu.ExtraMemory = true;
+		// A full street seen from the first person is a little more than the PS2 could do in time: 26 pictures a second in
+		// place of 30. A processor a third faster has it at 30, at next to no cost here. Another choice of the player's stays.
+		if (EmuConfig.Speedhacks.EECycleRate == 0)
+			EmuConfig.Speedhacks.EECycleRate = 1;
+	}
 }
 
 void VMManager::ApplyRoomierGamePatches()
