@@ -68662,7 +68662,7 @@ SLUS-20824:
   region: "NTSC-U"
   gsHWFixes:
     roundSprite: 1 # Fix horizontal and vertical lines when racing.
-    hwDownloadMode: 3 # PSXR: reads part of each frame back while racing; waiting for the GPU there halves the speed.
+    hwDownloadMode: 2 # PSXR: no waits for the GPU while racing. Never 3: the game reads its uploads back at start-up and in loading, and every texture is scrambled when the GS thread is not waited for.
   memcardFilters:
     - "PSCD10088" # Enables EA Sports BIO.
     - "SLUS-20824"
