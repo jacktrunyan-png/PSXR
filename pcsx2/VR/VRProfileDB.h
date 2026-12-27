@@ -252,7 +252,7 @@ namespace VR::ProfileDB
 		bool has_mirror = false;
 		MirrorShape mirror;
 		u32 mirror_takes_back = 0;
-		/// `hudTrim: [{ box, z, move? }]`: pieces of the HUD that are left out, or moved, while the head turns the camera
+		/// `hudTrim: [{ box, z, move?, early? }]`: pieces of the HUD that are left out, or moved, while the head turns the camera
 		/// (HudTrim.h).
 		std::vector<HudTrim> hud_trims;
 		/// `steer: { dead, power, feel }`: the game's own curve of the left stick, and the one wanted (StickCurve.h).

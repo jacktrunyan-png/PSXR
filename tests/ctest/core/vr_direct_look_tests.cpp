@@ -304,7 +304,7 @@ TEST_F(DirectLookProfile, NascarFollowsInTheCockpitOnly)
 	EXPECT_TRUE(cam.follow->has_mirror);
 	EXPECT_EQ(cam.follow->mirror.screen[2], 411.0f);
 	EXPECT_GT(cam.follow->mirror.width, cam.follow->mirror.height);
-	ASSERT_EQ(cam.follow->hud_trims.size(), 5u);
+	ASSERT_EQ(cam.follow->hud_trims.size(), 9u);
 	EXPECT_TRUE(cam.follow->hud_trims[0].stays);
 	EXPECT_EQ(cam.follow->hud_trims[0].move[1], -247.0f);
 	EXPECT_FALSE(cam.follow->hud_trims[1].stays);
@@ -350,6 +350,13 @@ TEST_F(DirectLookProfile, NascarKeepsPositionLapAndFuel)
 	ASSERT_NE(at(500.0f, 380.0f, 30855.0f), nullptr); // lap times
 	ASSERT_NE(at(531.0f, 76.0f, 3309517.0f), nullptr); // the map
 	EXPECT_EQ(at(531.0f, 76.0f, 1271.0f), nullptr); // the world behind it
+	EXPECT_NE(at(576.0f, 84.0f, 30855.0f), nullptr); // the car's damage
+	EXPECT_NE(at(511.0f, 299.0f, 30855.0f), nullptr); // a rival's card
+	EXPECT_NE(at(300.0f, 385.0f, 30855.0f), nullptr); // the last lap's time
+	const auto early = [&](float z) { return VR::FindHudTrim(t.data(), static_cast<u32>(t.size()), 374.0f, 89.0f, z, z, false); };
+	EXPECT_NE(early(65535.0f), nullptr); // the sun's glare, before the world
+	EXPECT_EQ(early(30855.0f), nullptr);
+	EXPECT_EQ(early(5.0f), nullptr); // the sky
 }
 
 TEST(StickCurve, TheGameSteersByTheCurveWanted)

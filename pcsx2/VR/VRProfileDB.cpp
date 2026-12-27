@@ -1040,6 +1040,7 @@ namespace
 					};
 					VR::HudTrim trim;
 					trim.stays = t.is_map() && t.has_child("move");
+					trim.early = t.is_map() && t.has_child("early") && nodeVal(t["early"]) == "true";
 					if (follow.hud_trims.size() < VR::kHudTrims && list("box", trim.box.data(), 4) && list("z", trim.z.data(), 2) &&
 						(!trim.stays || list("move", trim.move.data(), 2)))
 						follow.hud_trims.push_back(trim);

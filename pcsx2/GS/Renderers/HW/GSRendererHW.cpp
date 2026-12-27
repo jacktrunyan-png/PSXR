@@ -14816,16 +14816,17 @@ bool GSRendererHW::HangMirror()
 bool GSRendererHW::TrimHud(u32 count)
 {
 	const GSDrawingContext* context = m_context;
-	if (m_vt.m_primclass != GS_TRIANGLE_CLASS || !PRIM->ABE || context->FRAME.Block() != m_world_fbp || !GSPsxrEyes::Active() ||
+	if (m_vt.m_primclass != GS_TRIANGLE_CLASS || !PRIM->ABE || !GSPsxrEyes::Active() ||
 		GSConfig.GetStereoRenderMode() != GSStereoMode::Off || (m_cached_ctx.DepthRead() && !m_vt.m_eq.z))
 		return true;
+	const bool in_world = context->FRAME.Block() == m_world_fbp;
 	const VR::HudTrim* const trims = VR::s_hud_trims.data();
 	const float z_low = m_vt.m_min.p.z, z_high = m_vt.m_max.p.z;
 	bool any = false;
 	for (u32 i = 0; i < count && !any; i++)
 	{
 		const VR::HudTrim& trim = trims[i];
-		any = z_low >= trim.z[0] && z_high <= trim.z[1] && m_vt.m_max.p.x >= trim.box[0] && m_vt.m_min.p.x < trim.box[2] &&
+		any = (in_world || trim.early) && z_low >= trim.z[0] && z_high <= trim.z[1] && m_vt.m_max.p.x >= trim.box[0] && m_vt.m_min.p.x < trim.box[2] &&
 		      m_vt.m_max.p.y >= trim.box[1] && m_vt.m_min.p.y < trim.box[3];
 	}
 	if (!any)
@@ -14842,7 +14843,7 @@ bool GSRendererHW::TrimHud(u32 count)
 	{
 		const std::array<u16, 3> t{m_index->buff[i], m_index->buff[i + 1], m_index->buff[i + 2]};
 		const VR::HudTrim* trim = VR::FindHudTrim(trims, count, (x_of(t[0]) + x_of(t[1]) + x_of(t[2])) / 3.0f,
-			(y_of(t[0]) + y_of(t[1]) + y_of(t[2])) / 3.0f, z_low, z_high);
+			(y_of(t[0]) + y_of(t[1]) + y_of(t[2])) / 3.0f, z_low, z_high, in_world);
 		if (trim && !trim->stays)
 			continue;
 		for (const u16 v : t)
