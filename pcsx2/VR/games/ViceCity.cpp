@@ -9,6 +9,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -278,6 +280,7 @@ namespace VR::GameDriver::Games
 			bool put_away = false;
 			bool grip_was[2] = {};
 			int near_pocket = 0;
+			int slot_was = 0, arsenal_wait = 0;
 
 			// The rifle's scope.
 			bool scope = false;
@@ -308,6 +311,16 @@ namespace VR::GameDriver::Games
 			uint32_t next_shot = 0; // the game's clock, ms
 			float kick = 0;         // the gun's jump, 1 fading to 0
 			uint32_t random = 1;
+			// The seat is sprung: the head turns with the car, but its shaking over the road reaches it softened.
+			struct Ride
+			{
+				bool on = false;
+				uint32_t car = 0;
+				float nose = 0, side = 0, z = 0, climb = 0;
+				float lift = 0;
+				Basis turn;
+			};
+			Ride ride;
 			struct Picture
 			{
 				uint32_t serial;
@@ -333,7 +346,7 @@ namespace VR::GameDriver::Games
 			float grip_back = 0.09f, grip_down = 0.03f; // from where the controller points to the wrist
 			bool scope = true;     // the rifle at the eye
 			bool two_hands = true; // the left grip steadies a long gun
-			bool throwing = true, melee = true, pockets = true, drive_by = true, wheel = true, lean = true, radio = true;
+			bool guns = false, throwing = true, melee = true, pockets = true, drive_by = true, wheel = true, lean = true, radio = true;
 			bool dot = true;       // on who'd be hit
 			bool turn_body = true;
 			bool glare = false;
@@ -346,8 +359,10 @@ namespace VR::GameDriver::Games
 		// What the libretro thread needs.
 		std::atomic<int> s_scene{0};
 		std::atomic<float> s_pad_turn{0};
+		float s_gas = 0, s_brake = 0; // PadNow's alone
+		std::chrono::steady_clock::time_point s_pedal_time;
 		std::atomic<bool> s_gun_in_hand{false}, s_photo{false}, s_wheel_held{false}, s_car_gun{false};
-		std::atomic<float> s_steer{0}, s_lean{0};
+		std::atomic<float> s_steer{0}, s_lean{0}, s_car_speed{0}; // metres a second
 		std::atomic<bool> s_scoped{false};
 		std::atomic<int> s_radio{0}; // vsyncs the button is still down
 
@@ -367,6 +382,7 @@ namespace VR::GameDriver::Games
 		V3 s_dev_fly;
 		float s_dev_fly_speed = 0;
 		float s_dev_tan = 0;
+		bool s_dev_trace = false; // the car's place and lie, each step
 		float s_dev_give[3] = {}; // a weapon: its type, its model, how many shots
 		float s_dev_bike = 0; // make a motorbike of this model and stand beside it
 		float s_dev_meet = 0; // put Tommy so far from the nearest person, facing them
@@ -465,6 +481,8 @@ namespace VR::GameDriver::Games
 				}
 				else if (k == "give")
 					std::memcpy(s_dev_give, d.v, sizeof(s_dev_give));
+				else if (k == "trace")
+					s_dev_trace = d.v[0] != 0;
 				else if (k == "bike")
 					s_dev_bike = d.v[0];
 				else if (k == "tan") // the headset's view
@@ -592,15 +610,50 @@ namespace VR::GameDriver::Games
 			g.calibrated = true;
 		}
 
+		/// Once a picture, before it is drawn.
+		void Cushion()
+		{
+			State::Ride& a = g.ride;
+			if (g.scene != Scene::Car || !Pointer(g.car))
+			{
+				a.on = false;
+				return;
+			}
+			const Basis c = GetBasis(g.car);
+			const float z = Get<V3>(g.car + 0x30).z;
+			if (c.u.z < 0.7f || !std::isfinite(z)) // on its side or worse: as it is
+			{
+				a.on = false;
+				return;
+			}
+			if (!a.on || a.car != g.car || std::abs(z - a.z) > 1.0f)
+				a = {true, g.car, c.f.z, c.r.z, z, 0, 0, c};
+			const float k = 1.0f - std::exp(-kStep / 0.25f), most = 0.09f;
+			a.nose = std::clamp(a.nose + (c.f.z - a.nose) * k, c.f.z - most, c.f.z + most);
+			a.side = std::clamp(a.side + (c.r.z - a.side) * k, c.r.z - most, c.r.z + most);
+			// Its height goes on as it climbs or falls: a hill isn't lagged behind, a bump is.
+			const float guess = a.z + a.climb, miss = z - guess;
+			a.z = std::clamp(guess + miss * 0.16f, z - 0.07f, z + 0.07f);
+			a.climb = std::clamp(a.climb + miss * 0.016f, -1.0f, 1.0f);
+			a.lift = a.z - z;
+			const V3 f = Unit(Unit(V3{c.f.x, c.f.y, 0}) * std::sqrt(1.0f - a.nose * a.nose) + V3{0, 0, a.nose});
+			const V3 r0{c.r.x, c.r.y, a.side}, r = Unit(r0 - f * Dot(r0, f));
+			a.turn = {r, f, Cross(r, f)};
+			if (!Finite(r) || !Finite(f))
+				a.on = false;
+			if (s_dev_trace)
+				Log("RIDE %u %.4f %.4f %.4f %.4f %.4f %.4f", g.pictures, z, z + a.lift, c.f.z, a.nose, c.r.z, a.side);
+		}
+
 		Room RoomNow(uint32_t ped)
 		{
 			Room room;
 			if (g.scene == Scene::Car)
 			{
-				const Basis car = GetBasis(g.car);
+				const Basis car = g.ride.on ? g.ride.turn : GetBasis(g.car);
 				const V3 seat = g.seat_known ? g.seat : car.In(Get<V3>(ped + 0x30) - Get<V3>(g.car + 0x30));
 				room.turn = car * Heading(-g.head_yaw_from);
-				room.eye = Get<V3>(g.car + 0x30) + car * (seat + V3{0, 0.12f, 0.62f});
+				room.eye = Get<V3>(g.car + 0x30) + V3{0, 0, g.ride.on ? g.ride.lift : 0.0f} + car * (seat + V3{0, 0.12f, 0.62f});
 			}
 			else if (g.scene == Scene::Cut)
 			{
@@ -1213,6 +1266,7 @@ namespace VR::GameDriver::Games
 
 		/// Tommy's turn to think, the start of his own routine: what the hands did is done here, by calling the game's own
 		/// routines, which return to this same place.
+		void Arsenal(uint32_t ped);
 		void PlayerThinks(Regs& r)
 		{
 			const uint32_t ped = Get<uint32_t>(kPlayer), gp = r.get(28);
@@ -1279,6 +1333,8 @@ namespace VR::GameDriver::Games
 				}
 				else if (HandSeen(1) || g.put_away || g.want_slot >= 0)
 					Plan(ped, gp);
+				if (!g.call_count)
+					Arsenal(ped);
 				if (!g.call_count)
 					return;
 				g.calling = true;
@@ -1464,6 +1520,31 @@ namespace VR::GameDriver::Games
 			}
 		}
 
+		/// The set of guns he can have from the start: what's missing or empty comes back, one at a time.
+		void Arsenal(uint32_t ped)
+		{
+			if (!s_set.guns || g.scene != Scene::Foot || ++g.arsenal_wait < 45 || !(Get<float>(ped + kPedHealth) > 0))
+				return;
+			struct Gun
+			{
+				uint8_t slot, type;
+				uint16_t model, shots;
+			};
+			static constexpr Gun kSet[] = {{1, 6, 264, 1}, {3, 17, 274, 170}, {4, 19, 277, 64}, {5, 23, 282, 600}, {6, 26, 280, 600}, {8, 28, 285, 50}, {2, 12, 270, 12}};
+			for (const Gun& gun : kSet)
+			{
+				if (SlotFull(ped, gun.slot))
+					continue;
+				if (Call* c = Queue(0x002ED800, kCallOther))
+					c->a[0] = gun.model, c->a[1] = 1;
+				Queue(0x002E91B0, kCallOther);
+				if (Call* c = Queue(0x001B4B00, kCallOther))
+					c->a[0] = ped, c->a[1] = gun.type, c->a[2] = gun.shots;
+				g.arsenal_wait = 0;
+				return;
+			}
+		}
+
 		/// The hands in the car: on the wheel, on a gun, or at the radio.
 		void Dashboard(uint32_t ped)
 		{
@@ -1538,7 +1619,7 @@ namespace VR::GameDriver::Games
 			else
 				g.wheel_turn *= 0.8f; // let go, it runs back
 			s_wheel_held.store(held > 0, std::memory_order_relaxed);
-			s_steer.store(std::clamp(g.wheel_turn / 1.5f, -1.0f, 1.0f), std::memory_order_relaxed);
+			s_steer.store(std::clamp(g.wheel_turn / 1.7f, -1.0f, 1.0f), std::memory_order_relaxed);
 			s_car_gun.store(g.car_gun, std::memory_order_relaxed);
 
 			float lean = 0;
@@ -1674,7 +1755,14 @@ namespace VR::GameDriver::Games
 			if (now == Scene::Cut)
 				FollowActor();
 			if (now == Scene::Foot)
+			{
 				Pockets(ped);
+				if (const int slot = Get<int8_t>(ped + kPedGunSlot); slot != g.slot_was)
+				{
+					s_host->buzz(1, 0.4f, 0.03f); // something else in the hand
+					g.slot_was = slot;
+				}
+			}
 			if (now == Scene::Car)
 			{
 				const uint32_t car = Get<uint32_t>(ped + kPedCar);
@@ -1693,6 +1781,12 @@ namespace VR::GameDriver::Games
 					g.seat_known = g.seat_wait > 20;
 				}
 			}
+			if (now == Scene::Car && s_dev_trace)
+			{
+				const Basis c = GetBasis(g.car);
+				const V3 at = Get<V3>(g.car + 0x30), v = Get<V3>(g.car + 0x6C);
+				Log("TRACE %u %.3f %.3f %.3f %.4f %.4f %.4f %.3f", g.steps, at.x, at.y, at.z, HeadingOf(c.f), c.f.z, c.r.z, Length(v) * 180.0f);
+			}
 			// Leaning is the head's own; walking about the room isn't Tommy's.
 			const float most = 0.45f;
 			const float dx = g.in.head_pos[0] - g.head_from.x, dz = g.in.head_pos[2] - g.head_from.z;
@@ -1703,7 +1797,10 @@ namespace VR::GameDriver::Games
 			}
 			g.head_from.y = std::max(g.head_from.y, g.in.head_pos[1] - 0.25f);
 			if (now == Scene::Car)
+			{
 				Dashboard(ped);
+				s_car_speed.store(Length(Get<V3>(g.car + 0x6C)) * 50.0f, std::memory_order_relaxed);
+			}
 
 			float stick = g.in.hands_valid && g.in.hand[1].active ? g.in.hand[1].stick[0] : 0.0f;
 			if (stick == 0.0f)
@@ -1749,6 +1846,7 @@ namespace VR::GameDriver::Games
 			if (r.get(17) != kCamera || g.scene == Scene::Flat || SceneNow() != g.scene || !g.calibrated)
 				return;
 			const uint32_t ped = Get<uint32_t>(kPlayer);
+			Cushion();
 			const Room room = RoomNow(ped);
 			const Basis look = g.scope ? g.scope_look : room.turn * FromXrTurn(g.in.head_quat);
 			const V3 eye = room.PlaceFrom(g.in.head_pos, g.head_from);
@@ -1779,8 +1877,11 @@ namespace VR::GameDriver::Games
 				tan_h = 0.55f;
 				shown = tan_h / g.zoom;
 			}
-			// The call's delay slot reads the lens from the stack.
-			Put(r.get(29) + 0x3B0, 2.0f * std::atan(shown) * 180.0f / kPi);
+			// This is just before the game works out, from its camera and its lens, what is in view: after that it would leave out
+			// whatever its own camera, still turning after Tommy, wasn't pointed at. The lens is on the stack for the call after.
+			const float degrees = 2.0f * std::atan(shown) * 180.0f / kPi;
+			Put(r.get(29) + 0x3B0, degrees);
+			Put(g.gp - 0x7908, degrees);
 			if (s_dev_on && g.scope && g.pictures % 15 == 0)
 				Log("scope: %.1f times, %.1f degrees", g.zoom, 2.0f * std::atan(shown) * 180.0f / kPi);
 			g.pictures++;
@@ -1818,6 +1919,7 @@ namespace VR::GameDriver::Games
 			s_set.arms = Setting("arms", 1) != 0;
 			s_set.aim_help = std::clamp(Setting("aim_help", Setting("easy_aim", 0) != 0 ? 25 : 14), 0.0f, 45.0f);
 			const auto on = [](const char* key, bool fallback) { return Setting(key, fallback ? 1.0f : 0.0f) != 0; };
+			s_set.guns = on("guns", false);
 			s_set.scope = on("scope", true);
 			s_set.two_hands = on("two_hands", true);
 			s_set.throwing = on("throwing", true);
@@ -1848,7 +1950,7 @@ namespace VR::GameDriver::Games
 			g = {};
 			DevLoad();
 			ReadSettings();
-			bool ok = host->hook(0x002485DC, 0x0C04C930, kSetFov) && host->hook(0x003AEA48, Get<uint32_t>(0x003AEA48), kNearPlane) &&
+			bool ok = host->hook(0x002485D4, 0x0C091AA8, kSetFov) && host->hook(0x003AEA48, Get<uint32_t>(0x003AEA48), kNearPlane) &&
 			          host->hook(0x001B2D34, 0x0C098BEC, kDrawPed) && host->hook(0x001D14A0, 0x27BDFF80, kPlayerThinks);
 			for (const uint32_t pc : {0x00155554u, 0x00155600u, 0x00155680u, 0x00155A58u, 0x00155C8Cu, 0x00151108u, 0x001512A0u})
 				ok = ok && host->hook(pc, 0x0C0AB6A4, kBullet);
@@ -1868,9 +1970,13 @@ namespace VR::GameDriver::Games
 			}
 			if (std::any_of(s_dev.begin(), s_dev.end(), [](const DevLine& d) { return d.key == "want"; }))
 				ok = ok && host->hook(0x002ED800, 0x27BDFFA0, kWanted);
-			// What stands behind a nearer building isn't drawn; the game's sum for it goes wrong with eyes this close to a wall and
-			// a view this wide, and whole houses go. All of it is drawn.
-			ok = ok && host->code(0x00434398, 0x146001B7, 0x100001B7);
+			// How far things are drawn goes by the lens, 70 degrees over its width: made for a zoom, it takes a third off for a
+			// headset's view. The city is drawn this much farther than on a television instead (the game's own limit is 2).
+			{
+				const float times = std::clamp(Setting("draw_distance", 1.2f), 0.6f, 2.0f);
+				const float lens = 2.0f * std::atan(1.28f) * 180.0f / kPi;
+				ok = ok && host->code(0x002486BC, 0x3C02428C, 0x3C020000u | (std::bit_cast<uint32_t>(times * lens) >> 16));
+			}
 			// Houses are loaded 80 m around him whichever way he faces, and farther ones only once they're looked at: too late for a
 			// head that turns. 200 m, and four and a half squares of the map in place of three; there's room with 128 MB.
 			if (s_host->ram_size > 0x02000000)
@@ -1967,7 +2073,12 @@ namespace VR::GameDriver::Games
 				{
 					const uint32_t ra = r.get(31);
 					if (ra == 0x29CC50 || ra == 0x29CEEC || ra == 0x29E0C8)
-						Log("WANT model %u step %u", r.get(4), g.steps);
+					{
+						const uint32_t gp = r.get(28), info = 0x00699B00 + 16 * r.get(4);
+						Log("WANT model %u step %u state %x %x %x %x asked %d used %u channel %u %u", r.get(4), g.steps, Get<uint32_t>(info), Get<uint32_t>(info + 4),
+							Get<uint32_t>(info + 8), Get<uint32_t>(info + 12), Get<int32_t>(gp - 0xBC0), Get<uint32_t>(gp - 0xBBC), Get<uint32_t>(0x006B28F0),
+							Get<uint32_t>(0x006B28F0 + 56));
+					}
 					break;
 				}
 				case kShown:
@@ -2030,20 +2141,43 @@ namespace VR::GameDriver::Games
 				out.b[kL1] = on(kX);                            // the phone
 				if (!s_scoped.load(std::memory_order_relaxed)) // the zoom's then
 				{
-					out.b[kR2] = r.stick[1] < -0.7f ? 1.0f : 0.0f; // the next gun
-					out.b[kL2] = r.stick[1] > 0.7f ? 1.0f : 0.0f;
+					// What he holds next: the right stick clicked, or down; up is the one before. (It turns him sideways.)
+					const bool upright = std::abs(r.stick[1]) > 0.6f && std::abs(r.stick[1]) > 1.3f * std::abs(r.stick[0]);
+					out.b[kR2] = r.stick_click || (upright && r.stick[1] < 0) ? 1.0f : 0.0f;
+					out.b[kL2] = upright && r.stick[1] > 0 ? 1.0f : 0.0f;
 				}
 				if (s_photo.load(std::memory_order_relaxed))
 					out.b[kR1] = l.grip > 0.5f ? 1.0f : 0.0f; // the camera up to the eye
 			}
 			else
 			{
-				out.b[kCross] = on(kA);  // gas
-				out.b[kSquare] = on(kB); // brake, and back
+				// The game's buttons are felt for how hard they are pressed, and these are only down or up: the gas and the
+				// brake come on over a moment, as a foot does.
+				const auto t = std::chrono::steady_clock::now();
+				const float dt = std::clamp(std::chrono::duration<float>(t - s_pedal_time).count(), 0.0f, 0.1f);
+				s_pedal_time = t;
+				s_gas = on(kA) > 0 ? std::min(1.0f, std::max(s_gas, 0.5f) + dt / 2.4f) : 0.0f;
+				s_brake = on(kB) > 0 ? std::min(1.0f, std::max(s_brake, 0.45f) + dt / 0.8f) : 0.0f;
+				out.b[kCross] = s_gas;
+				out.b[kSquare] = s_brake; // and back
 				// The handbrake; with a gun out the right trigger fires it, and the left one brakes.
-				out.b[kR1] = (r.trigger > 0.3f && !s_car_gun.load(std::memory_order_relaxed)) || l.trigger > 0.3f ? 1.0f : 0.0f;
-				if (std::abs(out.lx) < 0.15f)
-					out.lx = s_wheel_held.load(std::memory_order_relaxed) ? s_steer.load(std::memory_order_relaxed) : s_lean.load(std::memory_order_relaxed);
+				const bool handbrake = (r.trigger > 0.3f && !s_car_gun.load(std::memory_order_relaxed)) || l.trigger > 0.3f;
+				out.b[kR1] = handbrake ? 1.0f : 0.0f;
+				// The stick's own middle is dead, and the rest runs from nothing; the game squares it. A held wheel turns the
+				// wheels as far as it is turned. Neither turns them farther than the road will take at this speed, but for a
+				// slide on the handbrake.
+				float turn = 0;
+				if (const float a = std::abs(l.stick[0]); a > 0.12f)
+					turn = std::copysign(std::min(1.0f, (a - 0.12f) / 0.83f), l.stick[0]);
+				else if (s_wheel_held.load(std::memory_order_relaxed))
+				{
+					const float w = s_steer.load(std::memory_order_relaxed);
+					turn = std::copysign(std::sqrt(std::max(0.0f, std::abs(w) - 0.015f)), w);
+				}
+				else
+					turn = s_lean.load(std::memory_order_relaxed);
+				const float speed = s_car_speed.load(std::memory_order_relaxed);
+				out.lx = turn * (handbrake ? 1.0f : std::clamp(13.0f / std::max(speed, 1.0f), 0.4f, 1.0f));
 				out.b[kL3] = l.stick_click ? 1.0f : 0.0f; // horn
 				out.b[kL1] = on(kX);               // radio
 				if (const int left = s_radio.load(std::memory_order_relaxed); left > 0)
