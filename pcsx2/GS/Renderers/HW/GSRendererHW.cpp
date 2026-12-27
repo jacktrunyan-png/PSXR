@@ -13832,7 +13832,7 @@ __ri void GSRendererHW::DrawPrims(GSTextureCache::Target* rt, GSTextureCache::Ta
 	// where the HUD does too. At its own distance, a hand from the eyes, it would be seen double.
 	const bool look_eyes = psxr_eyes && GSPsxrEyes::s_hud_stay.load(std::memory_order_relaxed) != 0;
 	const bool near_layer = psxr_head && (!psxr_eyes || look_eyes) && m_vt.m_primclass == GS_TRIANGLE_CLASS && PRIM->TME && !PRIM->FST &&
-	                        m_vt.m_eq.q && m_vt.m_min.p.z >= static_cast<float>(0x800000) && !m_channel_shuffle && !m_texture_shuffle &&
+	                        m_vt.m_eq.q && m_vt.m_min.p.z >= static_cast<float>(look_eyes ? 0x600000 : 0x800000) && !m_channel_shuffle && !m_texture_shuffle &&
 	                        !(tex && tex->m_from_target);
 	const bool hud_near = near_layer && m_r.width() * 10 < world_view.width() * 9;
 	const bool hud_moves = psxr_head && (m_hud_scale.x != 1.0f || m_hud_scale.y != 1.0f) && !world_view.rempty() &&
@@ -14277,7 +14277,10 @@ __ri void GSRendererHW::DrawPrims(GSTextureCache::Target* rt, GSTextureCache::Ta
 					}
 					m_conf.cb_vs.stereo_depth = hud ? GSPsxrEyes::Hud() :
 					                            ui_detect ? GSPsxrEyes::World(std::nullopt) : stereo_projection_depth;
-					if (separation > 0.000001f)
+					// look_eyes: whatever Geometry 3D's own depth is set to (0 with 3D Depth off); a copy of a picture
+					// that has both eyes in it already still stays as it is.
+					if (separation > 0.000001f ||
+						(look_eyes && !(sbs_remap_fix && m_cached_ctx.TEST.ZTST != ZTST_GEQUAL && m_cached_ctx.TEST.ZTST != ZTST_GREATER)))
 						separation = GSPsxrEyes::kSeparation;
 					convergence = GSPsxrEyes::kConvergence;
 					screen_depth = GSPsxrEyes::kScreenDepth;
@@ -14297,6 +14300,11 @@ __ri void GSRendererHW::DrawPrims(GSTextureCache::Target* rt, GSTextureCache::Ta
 				// Window Parallax: everything in the world, the sky too; not the HUD.
 				if (!psxr_eyes && separation > 0.000001f && m_conf.cb_vs.stereo_depth.w <= 0.5f)
 					m_conf.cb_vs.stereo_edge.w = GSPsxrEyes::s_head_frame;
+				if (!psxr_eyes && GSPsxrEyes::s_flat.load(std::memory_order_relaxed))
+				{
+					separation = 0.0f;
+					m_conf.cb_vs.stereo_edge = GSVector4::zero();
+				}
 				NoteStereoPieceShift(separation, convergence, screen_depth);
 				if (IsPackedStereoEnabled())
 					SubmitPackedDraw(tex, separation, convergence, screen_depth);

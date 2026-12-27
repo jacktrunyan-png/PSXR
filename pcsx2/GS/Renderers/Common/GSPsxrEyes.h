@@ -21,6 +21,9 @@ namespace GSPsxrEyes
 	/// not the head's, Geometry 3D's own depth). 0: on with no scale known, both eyes the same picture.
 	/// Written by PSXRImmersive, read by the GS thread.
 	inline std::atomic<float> s_shift{-1.0f};
+	/// Immersive draws a picture for each eye, but this one is not the head's (a look game's menus and replays): the
+	/// same picture for both, no depth of Geometry 3D's. Written by PSXRImmersive, read by the GS thread.
+	inline std::atomic<bool> s_flat{false};
 	/// 1 / distance (game units) the HUD is put at.
 	inline std::atomic<float> s_hud_q{0.0f};
 

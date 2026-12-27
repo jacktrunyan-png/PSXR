@@ -175,6 +175,7 @@ namespace PSXRImmersive
 					shift = s_half_ipd * units / t.fov_tan_h;
 				}
 			}
+			GSPsxrEyes::s_flat.store(s_enabled && shift < 0.0f && VR::CameraDriver::GetStatus().look, std::memory_order_relaxed);
 			const float was = GSPsxrEyes::s_shift.exchange(shift, std::memory_order_relaxed);
 			if ((was > 0.0f) != (shift > 0.0f))
 				Console.WriteLnFmt("(VR) Immersive: {} (half eye distance {:.1f} mm, {:.3f} units a metre, lens tan {:.3f})",
