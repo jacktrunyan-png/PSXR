@@ -51,9 +51,9 @@ namespace VR::CameraDriver
 		bool turned = false;
 		float yaw_rad = 0;
 		float pitch_rad = 0; ///< up positive; 0 where the profile carries yaw alone
-		/// follow: the game shows a picture for more than one vsync, and vsyncs since this one's was new (NoteShown).
-		bool repeats = false;
-		u32 held = 0;
+		/// follow: the game's camera didn't turn at this vsync, which has the take before it again. The picture this one
+		/// would have been for is the next one's (TakeBefore).
+		bool missed = false;
 	};
 
 	/// PSXR: what the driver knows about the running game, for the core's read-back and log.
@@ -91,8 +91,6 @@ namespace VR::CameraDriver
 	/// PSXR, the GS thread: the tag of the vsync it is presenting (MTGS hands it over with the vsync).
 	void SetGsTag(u32 tag);
 	u32 GsTag();
-	/// The GS thread, before it presents a vsync: whether the game made a new picture for it.
-	void NoteShown(bool fresh);
 	/// PSXR, any thread: the take `back` takes before the one tagged `tag`. False: not kept any more, or none.
 	bool TakeBefore(u32 tag, u32 back, Take* out);
 

@@ -1017,7 +1017,8 @@ namespace VR::CameraDriver
 		bool ApplyFollow(const ProfileDB::CameraProfile& cam, u32 written, bool on, const HeadSnapshot& pose)
 		{
 			const u32 count = memRead32(cam.follow->counter_address);
-			if (count != s_follow_count)
+			const bool turned = count != s_follow_count;
+			if (turned)
 			{
 				s_follow_count = count;
 				Take t;
@@ -1045,7 +1046,7 @@ namespace VR::CameraDriver
 					Console.WriteLn("(VR) follow: the camera is the game's again.");
 			}
 			Take now = live ? s_follow_take : Take{};
-			now.repeats = true;
+			now.missed = live && !turned;
 			StoreTake(now);
 			HoldLens(cam, pose);
 			return live;
@@ -1454,17 +1455,6 @@ namespace VR::CameraDriver
 		s_gs_tag.store(tag, std::memory_order_relaxed);
 	}
 
-	void NoteShown(bool fresh)
-	{
-		constexpr u32 most = 5; // longer: a picture that stands still, not one shown again
-		static u32 s_held = 0;  // the GS thread's
-		s_held = fresh ? 0 : s_held + 1;
-		const u32 tag = GsTag();
-		std::lock_guard lock(s_takes_mutex);
-		if (Take& t = s_takes[tag % kTakes]; t.id == tag && t.repeats)
-			t.held = s_held <= most ? s_held : 0;
-	}
-
 	u32 GsTag()
 	{
 		return s_gs_tag.load(std::memory_order_relaxed);
@@ -1480,9 +1470,6 @@ namespace VR::CameraDriver
 		if (tag == 0 || back >= kTakes / 2)
 			return false;
 		std::lock_guard lock(s_takes_mutex);
-		// A picture shown again is still the one drawn for the head it was first shown with.
-		if (const Take& shown = s_takes[tag % kTakes]; back != 0 && shown.id == tag)
-			back += shown.held;
 		const u32 id = tag - back;
 		if (id == 0 || s_take_count - id >= kTakes / 2)
 			return false;
@@ -1490,6 +1477,10 @@ namespace VR::CameraDriver
 		if (t.id != id)
 			return false;
 		*out = t;
+		// The game came late for that one, and what it draws next goes straight to the display (measured in NASCAR
+		// Thunder 2004's cockpit, picture by picture).
+		if (const Take& next = s_takes[(id + 1) % kTakes]; back != 0 && t.missed && next.id == id + 1 && next.serial)
+			*out = next;
 		return true;
 	}
 
