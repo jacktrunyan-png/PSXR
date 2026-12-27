@@ -40,6 +40,13 @@ struct RunSpec
   unsigned state_at = 0;
   unsigned shots = 0; // PNG every N frames: <png without .png>-<frame>.png
   std::vector<Press> presses;
+  /// stick=FRAME:LEN:X: the left stick held X percent to the right (negative: left) for LEN frames.
+  struct StickStep
+  {
+    unsigned from = 0, to = 0;
+    int percent = 0;
+  };
+  std::vector<StickStep> sticks;
   std::vector<CtlStep> ctl;
   // PSXR ps2-immersive: pose=FRAME:YAW:PITCH (degrees; the head the host hands out from FRAME on; needs vr=hmd).
   struct PoseStep

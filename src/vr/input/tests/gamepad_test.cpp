@@ -36,7 +36,7 @@ int main()
     s.buttons = kCross;
     s.left_trigger = 0.30f;
     s.right_trigger = 1.0f;
-    s.left_x = 0.08f;
+    s.left_x = 0.04f;
     s.right_y = 1.0f;
     auto o = f.Update(s, 10 * kMs, false);
     CHECK(o.joypad == (kCross | kR2));

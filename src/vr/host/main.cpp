@@ -10,7 +10,7 @@
 //   psxr_test_host [global options] --run key=value... [--run key=value...]
 //     global: --sys DIR --save DIR --validate --probe --keep-loaded --no-restore-signals --api 1.2|1.3|1.4
 //     run:    core=PATH game=PATH frames=N png=PATH opt=KEY=VALUE (repeatable)
-//             press=FRAME:LEN:btn+btn (repeatable)  mash=FROM:TO:PERIOD:btn+btn (repeatable)
+//             press=FRAME:LEN:btn+btn (repeatable)  mash=FROM:TO:PERIOD:btn+btn (repeatable)  stick=FRAME:LEN:X (left stick, percent right)
 //             vr=off|stereo|hmd  vrtest=PREFIX (pose/stereo experiment at the end, PNGs PREFIX-*.png)
 //             state_at=N state=PATH (save a state at frame N) | load_state=PATH (load before frame 0)
 //             seconds=S (run for S s of wall time; frames= still caps it) idle_us=N (sleep after a duped frame)
@@ -227,6 +227,14 @@ bool ParseRunArg(RunSpec& spec, const std::string& arg)
     const unsigned from = static_cast<unsigned>(std::stoul(f[0]));
     const unsigned len = static_cast<unsigned>(std::stoul(f[1]));
     spec.presses.push_back({from, from + len - 1, len, len, ButtonMask(f[2])});
+  }
+  else if (key == "stick") // FRAME:LEN:X, percent
+  {
+    const auto f = Split(value, ':');
+    if (f.size() != 3)
+      return false;
+    const unsigned from = static_cast<unsigned>(std::stoul(f[0]));
+    spec.sticks.push_back({from, from + static_cast<unsigned>(std::stoul(f[1])) - 1, std::clamp(std::stoi(f[2]), -100, 100)});
   }
   else if (key == "mash") // FROM:TO:PERIOD:buttons, held 4 frames each time
   {

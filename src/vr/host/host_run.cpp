@@ -604,10 +604,15 @@ bool RunCore(const RunSpec& spec, VR::Runtime* xr, VR::VrShell* shell, const std
   options.shell = shell;
   options.states_dir = states_dir;
   // press= and the controllers write the pad together.
-  if (!spec.presses.empty())
+  if (!spec.presses.empty() || !spec.sticks.empty())
     options.pad = [&spec](unsigned frame) {
       Libretro::PadState pad{};
       pad.buttons = static_cast<uint16_t>(PressedMask(spec, frame));
+      for (const RunSpec::StickStep& s : spec.sticks)
+      {
+        if (frame >= s.from && frame <= s.to)
+          pad.analog[RETRO_DEVICE_INDEX_ANALOG_LEFT][RETRO_DEVICE_ID_ANALOG_X] = static_cast<int16_t>(s.percent * 32767 / 100);
+      }
       return pad;
     };
   CoreGame game(std::move(options), hooks);

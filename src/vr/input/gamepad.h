@@ -34,7 +34,7 @@ class GamepadFilter
 public:
   static constexpr int64_t MENU_HOLD_NS = 1'000'000'000;
   static constexpr int64_t PULSE_NS = 100'000'000;
-  static constexpr float DEAD_ZONE = 0.12f;
+  static constexpr float DEAD_ZONE = 0.05f; // enough for a resting stick; more swallows small steering
   static constexpr float TRIGGER_ON = 0.35f;
   static constexpr float TRIGGER_OFF = 0.20f;
 
