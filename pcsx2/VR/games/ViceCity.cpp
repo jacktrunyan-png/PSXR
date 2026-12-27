@@ -6,6 +6,7 @@
 // game's own, found by watching it run.
 
 #include "VR/GameDriver.h"
+#include "VR/games/ViceCabin.h"
 
 #include <algorithm>
 #include <atomic>
@@ -16,6 +17,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -196,6 +198,7 @@ namespace VR::GameDriver::Games
 			kWideBars,
 			kWanted, // a house is asked for because it's in view (development)
 			kShown, // a finished picture goes on the display
+			kDrawCar, // the people in a car are drawn, and its body is about to be
 		};
 
 		// ---- what is going on ----
@@ -241,6 +244,9 @@ namespace VR::GameDriver::Games
 			Input in;
 			Scene scene = Scene::Flat, scene_before = Scene::Flat;
 			bool calibrated = false;
+			V3 head_was;
+			float yaw_was = 0;
+			bool head_known = false;
 			V3 head_from;           // where the head was (OpenXR, metres) when it was put at Tommy's eyes
 			float head_yaw_from = 0; // and which way it looked
 			float heading = 0;      // on foot: where the room's front looks in the city
@@ -321,6 +327,9 @@ namespace VR::GameDriver::Games
 				Basis turn;
 			};
 			Ride ride;
+			V3 cabin_eye; // where the driver's eyes belong, and the car's lie, as the last picture took them
+			Basis cabin_turn;
+			float cabin_lens = 1.28f, cabin_wheel = 0;
 			struct Picture
 			{
 				uint32_t serial;
@@ -346,6 +355,7 @@ namespace VR::GameDriver::Games
 			float grip_back = 0.09f, grip_down = 0.03f; // from where the controller points to the wrist
 			bool scope = true;     // the rifle at the eye
 			bool two_hands = true; // the left grip steadies a long gun
+			bool cabin = true;     // PSXR's own inside for a car
 			bool guns = false, throwing = true, melee = true, pockets = true, drive_by = true, wheel = true, lean = true, radio = true;
 			bool dot = true;       // on who'd be hit
 			bool turn_body = true;
@@ -385,6 +395,8 @@ namespace VR::GameDriver::Games
 		bool s_dev_trace = false; // the car's place and lie, each step
 		float s_dev_give[3] = {}; // a weapon: its type, its model, how many shots
 		float s_dev_bike = 0; // make a motorbike of this model and stand beside it
+		uint32_t s_dev_made = 0;
+		bool s_dev_reset = false; // a jump of the head counts as his resetting the view
 		float s_dev_meet = 0; // put Tommy so far from the nearest person, facing them
 		float s_dev_place[3][5] = {}; // head, left, right: x, y, z metres; yaw, pitch degrees
 
@@ -483,6 +495,8 @@ namespace VR::GameDriver::Games
 					std::memcpy(s_dev_give, d.v, sizeof(s_dev_give));
 				else if (k == "trace")
 					s_dev_trace = d.v[0] != 0;
+				else if (k == "reset")
+					s_dev_reset = d.v[0] != 0;
 				else if (k == "bike")
 					s_dev_bike = d.v[0];
 				else if (k == "tan") // the headset's view
@@ -1307,7 +1321,7 @@ namespace VR::GameDriver::Games
 				else if (s_dev_bike > 0)
 				{
 					if (Call* c = Queue(0x0027EF00, kCallOther))
-						c->a[0] = static_cast<uint32_t>(s_dev_bike);
+						c->a[0] = s_dev_made = static_cast<uint32_t>(s_dev_bike);
 					s_dev_bike = -1;
 				}
 				else if (s_dev_bike < 0)
@@ -1318,13 +1332,13 @@ namespace VR::GameDriver::Games
 					for (uint32_t i = 0; i < std::min(Get<uint32_t>(pool + 8), 200u); i++)
 					{
 						const uint32_t car = first + 0x650 * i;
-						if (!(Get<uint8_t>(flags + i) & 0x80) && Get<uint32_t>(car + 0x2D4) == 5)
+						if (!(Get<uint8_t>(flags + i) & 0x80) && Get<uint16_t>(car + 0x54) == s_dev_made)
 						{
 							const V3 at = Get<V3>(car + 0x30), left = Get<V3>(car);
 							if (Length(at - me) > nearest)
 								continue;
 							nearest = Length(at - me);
-							Put(ped + 0x30, at - left * 1.0f + V3{0, 0, 0.5f});
+							Put(ped + 0x30, at + left * (Get<uint32_t>(car + 0x2D4) == 5 ? -1.0f : -1.9f) + V3{0, 0, 0.5f});
 							g.heading = HeadingOf(left);
 							Log("the bike is %x at %.0f %.0f %.0f", car, at.x, at.y, at.z);
 						}
@@ -1681,8 +1695,35 @@ namespace VR::GameDriver::Games
 
 		void ReadSettings();
 
+		/// The headset's view was reset, or it was put on again: the head is suddenly elsewhere. What he looks at now is ahead of
+		/// him: in a car its front, on foot what was before his eyes.
+		void WatchReset()
+		{
+			if (!g.in.head_valid)
+			{
+				g.head_known = false;
+				return;
+			}
+			const V3 at{g.in.head_pos[0], g.in.head_pos[1], g.in.head_pos[2]};
+			const float yaw = HeadingOf(FromXrTurn(g.in.head_quat).f);
+			const bool jumped = g.head_known && (std::abs(Wrap(yaw - g.yaw_was)) > 0.35f || Length(at - g.head_was) > 0.30f);
+			g.head_was = at;
+			g.yaw_was = yaw;
+			g.head_known = true;
+			if (!jumped || !g.calibrated || (s_dev_on && !s_dev_reset) || std::abs(FromXrTurn(g.in.head_quat).f.z) > 0.9f)
+				return;
+			if (g.scene == Scene::Foot && g.drawn)
+				g.heading = HeadingOf(g.look.f);
+			if (g.scene == Scene::Foot || g.scene == Scene::Car)
+			{
+				Calibrate();
+				Log("the view was reset");
+			}
+		}
+
 		void Step()
 		{
+			WatchReset();
 			const Scene now = SceneNow();
 			const uint32_t ped = Get<uint32_t>(kPlayer);
 			if (now != g.scene)
@@ -1857,6 +1898,11 @@ namespace VR::GameDriver::Games
 			Put(kCamera + 0x20, look.u);
 			Put(kCamera + 0x30, eye);
 			g.drawn = true;
+			if (g.scene == Scene::Car)
+			{
+				g.cabin_eye = room.eye;
+				g.cabin_turn = g.ride.on ? g.ride.turn : GetBasis(g.car);
+			}
 			g.eye = eye;
 			g.look = look;
 			for (int h = 0; h < 2; h++)
@@ -1880,6 +1926,7 @@ namespace VR::GameDriver::Games
 			// This is just before the game works out, from its camera and its lens, what is in view: after that it would leave out
 			// whatever its own camera, still turning after Tommy, wasn't pointed at. The lens is on the stack for the call after.
 			const float degrees = 2.0f * std::atan(shown) * 180.0f / kPi;
+			g.cabin_lens = shown;
 			Put(r.get(29) + 0x3B0, degrees);
 			Put(g.gp - 0x7908, degrees);
 			if (s_dev_on && g.scope && g.pictures % 15 == 0)
@@ -1905,6 +1952,271 @@ namespace VR::GameDriver::Games
 			s_host->drew(p.serial, p.tan_h, p.tan_h * 0.75f);
 		}
 
+		// ---- the inside of a car ----
+
+		constexpr uint32_t kCarBody = 0x0029FC54; // the car in s3 draws its body, and goes on 12 bytes later
+		constexpr uint32_t kRenderState = 0x003A5CD0, kLooseBegin = 0x003D2360, kLooseDraw = 0x003D17C8, kLooseEnd = 0x003D2408;
+		constexpr uint32_t kLoose = 0x00096000, kLooseSize = 0x00059FF0; // memory the game has no use for
+		constexpr uint32_t kLooseMark = kLoose + kLooseSize, kOurs = 0x52585350; // and that it's this driver's, in a saved state
+
+		struct CabinState
+		{
+			int step = 0; // 0: not drawing
+			uint32_t picture = 0, at = 0, drawn = 0, car = 0;
+			std::vector<uint16_t> batches;
+			std::vector<uint32_t> colours;
+			std::vector<V3> middles; // of each batch, from the eyes
+			std::vector<float> sizes;
+			uint32_t next_shade = 0;
+			Cabin::Light light;
+			float revs = 0;
+			bool open = false;
+			bool room_checked = false, room = false;
+		};
+		CabinState s_cabin;
+
+		/// Cars that seat him as this model does; the rest keep the game's own. Open ones go without a roof.
+		bool CabinFits(uint32_t car, bool& open)
+		{
+			const uint32_t info = Get<uint32_t>(kModels + 4 * Get<uint16_t>(car + 0x54));
+			if (Get<uint32_t>(car + 0x2D4) != 0 || !Pointer(info))
+				return false;
+			char name[12] = {};
+			for (uint32_t i = 0; i < sizeof(name) - 1; i++)
+				name[i] = Get<char>(info + 4 + i);
+			const auto is = [&](std::initializer_list<const char*> of) {
+				return std::any_of(of.begin(), of.end(), [&](const char* n) { return !std::strncmp(name, n, std::strlen(n)); });
+			};
+			if (is({"bfinject", "rhino", "caddy", "baggage", "rc", "linerun", "firetruk", "trash", "bus", "coach", "barracks", "packer", "flatbed",
+					"mule", "yankee", "benson", "boxville", "mrwhoop", "enforcer", "securica", "ambulan", "lovefist", "hunter", "sandking"}))
+				return false;
+			open = is({"stinger", "stallion", "comet", "banshee", "mesa"});
+			return true;
+		}
+
+		void CabinLight(uint32_t car)
+		{
+			Cabin::Light& l = s_cabin.light;
+			const uint32_t hour = Get<uint8_t>(g.gp - 0x13F8) % 24, minute = Get<uint8_t>(g.gp - 0x13F4) % 60;
+			const float t = static_cast<float>(hour) + static_cast<float>(minute) / 60.0f;
+			const auto rise = [](float x, float a, float b) { x = std::clamp((x - a) / (b - a), 0.0f, 1.0f); return x * x * (3 - 2 * x); };
+			const float day = rise(t, 5.0f, 7.5f) * (1 - rise(t, 18.5f, 20.75f));
+			const float warm = 4 * day * (1 - day);
+			l.sky = Cabin::Rgb{0.09f, 0.10f, 0.17f} * (1 - day) + Cabin::Rgb{1.0f, 1.0f - 0.30f * warm, 1.0f - 0.45f * warm} * day;
+			l.lamps = 1 - day;
+			const uint32_t paint = 0x00679C40 + 4 * Get<uint8_t>(car + 0x1A0);
+			const auto linear = [&](uint32_t i) { return std::pow(static_cast<float>(Get<uint8_t>(paint + i)) / 255.0f, 1.9f); };
+			l.paint = {linear(0), linear(1), linear(2)};
+			l.trim = static_cast<int>((Get<uint16_t>(car + 0x54) * 7u + Get<uint8_t>(car + 0x1A0)) % std::size(Cabin::kTrims));
+			static constexpr uint8_t kDigits[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
+			const uint32_t d[4] = {hour / 10, hour % 10, minute / 10, minute % 10};
+			l.segments = 1u << 28;
+			for (uint32_t i = 0; i < 4; i++)
+			{
+				if (i || d[0])
+					l.segments |= static_cast<uint32_t>(kDigits[d[i]]) << (7 * i);
+			}
+			if (g.pictures % 4 == 0)
+			{
+				for (uint32_t i = 0; i < 10; i++)
+				{
+					g.random = g.random * 1103515245u + 12345u;
+					const int to = static_cast<int>((g.random >> 16) % 6), now = l.bars[i];
+					l.bars[i] = static_cast<uint8_t>(to > now ? to : std::max(0, now - 1));
+				}
+			}
+		}
+
+		uint32_t CabinColour(uint32_t i)
+		{
+			const Cabin::Vertex& v = Cabin::kVertices[i];
+			const float n[3] = {v.n[0] / 127.0f, v.n[1] / 127.0f, v.n[2] / 127.0f};
+			const float at[3] = {v.at[0] * Cabin::kUnit, v.at[1] * Cabin::kUnit, v.at[2] * Cabin::kUnit};
+			const Cabin::Rgb c = Cabin::Shade(s_cabin.light, v.mat, n, at, v.sky / 255.0f, v.open / 255.0f);
+			return Cabin::Byte(c.r) | Cabin::Byte(c.g) << 8 | Cabin::Byte(c.b) << 16 | 0xFF000000u;
+		}
+
+		/// What can be in the picture, and its colours: the light changes slowly, so a part of them at a time; the stereo's always.
+		void CabinBegin(uint32_t car)
+		{
+			CabinState& c = s_cabin;
+			constexpr uint32_t count = static_cast<uint32_t>(std::size(Cabin::kVertices));
+			CabinLight(car);
+			if (c.middles.empty())
+			{
+				for (const Cabin::Batch& b : Cabin::kBatches)
+				{
+					V3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
+					for (uint32_t i = b.first; i < b.first + b.count; i++)
+					{
+						const auto& a = Cabin::kVertices[i].at;
+						const V3 p{a[0] * Cabin::kUnit, a[1] * Cabin::kUnit, a[2] * Cabin::kUnit};
+						lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
+						hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
+					}
+					c.middles.push_back((lo + hi) * 0.5f);
+					c.sizes.push_back(Length(hi - lo) * 0.5f);
+				}
+			}
+			const bool fresh = c.colours.size() != count || c.car != car;
+			c.colours.resize(count);
+			c.car = car;
+			const uint32_t some = fresh ? count : count / 30;
+			for (uint32_t k = 0; k < some; k++, c.next_shade = (c.next_shade + 1) % count)
+				c.colours[c.next_shade] = CabinColour(c.next_shade);
+
+			const float tan_h = g.cabin_lens, tan_v = g.cabin_lens * 0.75f;
+			c.batches.clear();
+			for (uint32_t i = 0; i < std::size(Cabin::kBatches); i++)
+			{
+				const uint8_t group = Cabin::kBatches[i].group;
+				if (group == Cabin::kRoof && c.open)
+					continue;
+				const V3 d = g.cabin_eye + g.cabin_turn * c.middles[i] - g.eye;
+				const float size = c.sizes[i] + (group == Cabin::kWheel ? 0.2f : 0.02f), ahead = Dot(d, g.look.f);
+				if (ahead > -size && std::abs(Dot(d, g.look.r)) < ahead * tan_h + size * std::hypot(1.0f, tan_h) &&
+					std::abs(Dot(d, g.look.u)) < ahead * tan_v + size * std::hypot(1.0f, tan_v))
+					c.batches.push_back(static_cast<uint16_t>(i));
+			}
+
+			// The wheel goes with his hands, or with the stick; the needles with the car.
+			const float to = g.wheel[0] || g.wheel[1] ? g.wheel_turn : std::clamp(g.in.hand[0].stick[0], -1.0f, 1.0f) * 1.6f;
+			g.cabin_wheel += (to - g.cabin_wheel) * (g.wheel[0] || g.wheel[1] ? 1.0f : 0.25f);
+			const float mph = s_car_speed.load(std::memory_order_relaxed) * 2.237f;
+			const float gear = mph < 25 ? mph / 25 : mph < 50 ? (mph - 12) / 38 : mph < 80 ? (mph - 25) / 55 : (mph - 35) / 100;
+			c.revs += (0.9f + 5.2f * std::clamp(gear, 0.0f, 1.0f) - c.revs) * 0.2f;
+		}
+
+		/// One batch into the game's memory, as its own loose vertices: place, colour, direction, picture place; 36 bytes.
+		void CabinPut(const Cabin::Batch& b, uint32_t vertices, uint32_t indices)
+		{
+			V3 about, up{0, 0.4359f, 0.90f};
+			float turn = 0;
+			const auto needle = [&](const float* at, float part) {
+				about = {at[0], at[1], at[2]};
+				turn = 270.0f * std::clamp(part, 0.0f, 1.02f) * kPi / 180.0f;
+			};
+			if (b.group == Cabin::kWheel)
+			{
+				about = {Cabin::kWheelAt[0], Cabin::kWheelAt[1], Cabin::kWheelAt[2]};
+				up = Unit(V3{Cabin::kWheelUp[0], Cabin::kWheelUp[1], Cabin::kWheelUp[2]});
+				turn = g.cabin_wheel;
+			}
+			else if (b.group == Cabin::kSpeed)
+				needle(Cabin::kSpeedAt, s_car_speed.load(std::memory_order_relaxed) * 2.237f / 140.0f);
+			else if (b.group == Cabin::kRevs)
+				needle(Cabin::kRevsAt, s_cabin.revs / 8.0f);
+			const float cs = std::cos(turn), sn = std::sin(turn);
+			uint8_t* out = s_host->ram + vertices;
+			for (uint32_t i = 0; i < b.count; i++, out += 36)
+			{
+				const Cabin::Vertex& v = Cabin::kVertices[b.first + i];
+				V3 p{v.at[0] * Cabin::kUnit, v.at[1] * Cabin::kUnit, v.at[2] * Cabin::kUnit};
+				if (turn != 0)
+				{
+					const V3 q = p - about;
+					const float x = q.x, y = Dot(q, up);
+					p = p + V3{x * cs + y * sn - x, 0, 0} + up * (y * cs - x * sn - y);
+				}
+				const V3 w = g.cabin_eye + g.cabin_turn * p;
+				const bool lit = v.mat >= Cabin::kSegment;
+				const uint32_t colour = lit ? CabinColour(b.first + i) : s_cabin.colours[b.first + i];
+				const float rest[5] = {0, 0, 1, 0, 0};
+				std::memcpy(out, &w, 12);
+				std::memcpy(out + 12, &colour, 4);
+				std::memcpy(out + 16, rest, 20);
+			}
+			std::memcpy(s_host->ram + indices, Cabin::kIndices + b.index, 2 * b.indices);
+		}
+
+		/// His car's body is about to be drawn, after the people in it: this inside takes its place, drawn by the game's own
+		/// routines, each of which comes back to this same instruction.
+		void DrawCabin(Regs& r)
+		{
+			CabinState& c = s_cabin;
+			if (c.step && c.picture != g.pictures) // cut short, by a loaded state
+				c.step = 0;
+			if (!c.step)
+			{
+				if (!s_set.cabin || g.scene != Scene::Car || !g.drawn || r.get(19) != g.car || !CabinFits(g.car, c.open))
+					return;
+				if (!c.room_checked)
+				{
+					c.room_checked = c.room = true;
+					for (uint32_t i = 0; i < kLooseSize; i += 4)
+						c.room = c.room && (Get<uint32_t>(kLooseMark) == kOurs || Get<uint32_t>(kLoose + i) == 0);
+					Log(c.room ? "the car has its new inside" : "no room for the car's new inside");
+				}
+				if (!c.room)
+					return;
+				Put(kLooseMark, kOurs);
+				CabinBegin(g.car);
+				if (s_dev_on && g.pictures % 60 == 0)
+				{
+					uint32_t points = 0;
+					for (const uint16_t i : c.batches)
+						points += Cabin::kBatches[i].indices;
+					Log("inside: %u of %u batches, %u points", static_cast<uint32_t>(c.batches.size()), static_cast<uint32_t>(std::size(Cabin::kBatches)), points);
+				}
+				c.picture = g.pictures;
+				c.at = kLoose;
+				c.drawn = 0;
+				c.step = 1;
+			}
+			const auto call = [&](uint32_t fn, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3) {
+				r.set(4, a0), r.set(5, a1), r.set(6, a2), r.set(7, a3);
+				r.set(31, r.pc);
+				r.jump = fn;
+			};
+			for (;;)
+			{
+				switch (c.step)
+				{
+					case 1: // no picture on it
+						c.step = 2;
+						return call(kRenderState, 1, 0, 0, 0);
+					case 2: // both sides
+						c.step = 3;
+						return call(kRenderState, 20, 1, 0, 0);
+					case 3:
+					{
+						if (c.drawn >= c.batches.size())
+						{
+							c.step = 6;
+							break;
+						}
+						const Cabin::Batch& b = Cabin::kBatches[c.batches[c.drawn]];
+						const uint32_t size = (b.count * 36 + b.indices * 2 + 15) & ~15u;
+						if (c.at + size > kLoose + kLooseSize)
+							c.at = kLoose;
+						CabinPut(b, c.at, c.at + b.count * 36);
+						c.step = 4;
+						return call(kLooseBegin, c.at, b.count, 0, 2);
+					}
+					case 4:
+					{
+						const Cabin::Batch& b = Cabin::kBatches[c.batches[c.drawn++]];
+						const uint32_t indices = c.at + b.count * 36;
+						c.at += (b.count * 36 + b.indices * 2 + 15) & ~15u;
+						c.step = r.get(2) ? 5 : 3;
+						if (c.step == 3)
+							break;
+						return call(kLooseDraw, 4, indices, b.indices, 0); // a chain
+					}
+					case 5:
+						c.step = 3;
+						return call(kLooseEnd, 0, 0, 0, 0);
+					case 6: // one side again, as the game has it
+						c.step = 7;
+						return call(kRenderState, 20, 2, 0, 0);
+					default:
+						c.step = 0;
+						r.jump = r.pc + 12;
+						return;
+				}
+			}
+		}
+
 		// ---- the driver ----
 
 		void ReadSettings()
@@ -1920,6 +2232,7 @@ namespace VR::GameDriver::Games
 			s_set.aim_help = std::clamp(Setting("aim_help", Setting("easy_aim", 0) != 0 ? 25 : 14), 0.0f, 45.0f);
 			const auto on = [](const char* key, bool fallback) { return Setting(key, fallback ? 1.0f : 0.0f) != 0; };
 			s_set.guns = on("guns", false);
+			s_set.cabin = on("car_interior", true);
 			s_set.scope = on("scope", true);
 			s_set.two_hands = on("two_hands", true);
 			s_set.throwing = on("throwing", true);
@@ -1958,7 +2271,7 @@ namespace VR::GameDriver::Games
 			     host->hook(0x0014A194, 0xE4F5006C, kThrowSpeed) && host->hook(0x001500C4, 0x8E250000, kFlame) &&
 			     host->hook(0x00277A8C, 0x0C09DCB0, kHudStart) && host->hook(0x00277A94, 0x3C01005C, kHudEnd) &&
 			     host->hook(0x00350690, 0x08077680, kDrawActor) && host->hook(0x00277320, 0x0C092B74, kWideBars) &&
-			     host->hook(0x003BC064, 0x8F83FA2C, kShown);
+			     host->hook(0x003BC064, 0x8F83FA2C, kShown) && host->hook(kCarBody, 0x8F39003C, kDrawCar);
 			// Crossing to the other island: no loading picture and no wait; the game goes on, and the buildings come in as they
 			// are read. Only the ground he is about to stand on is still waited for, and that alone.
 			if (Setting("island_stop", 0) == 0)
@@ -1981,7 +2294,7 @@ namespace VR::GameDriver::Games
 			// head that turns. 200 m, and four and a half squares of the map in place of three; there's room with 128 MB.
 			if (s_host->ram_size > 0x02000000)
 				ok = ok && host->code(0x002EE154, 0x3C0342A0, 0x3C034348) && host->code(0x002EE3D0, 0x2861000A, 0x28610015);
-			if (std::any_of(s_dev.begin(), s_dev.end(), [](const DevLine& d) { return d.key == "bike"; }))
+			if (std::any_of(s_dev.begin(), s_dev.end(), [](const DevLine& d) { return d.key == "bike" && d.v[1] == 0; }))
 				ok = ok && host->code(0x0027F010, 0x0C05D0B0, 0x0C0E8558); // the game's vehicle cheat makes a bike
 			// The last picture is laid over each one, tinted: the game's glow, and its trails. Of this picture itself, only
 			// the glow is left.
@@ -2083,6 +2396,9 @@ namespace VR::GameDriver::Games
 				}
 				case kShown:
 					Shown(Get<uint32_t>(r.get(28) - 0x5D4));
+					break;
+				case kDrawCar:
+					DrawCabin(r);
 					break;
 				case kWideBars:
 					if (g.scene == Scene::Cut) // no black bars across the eyes

@@ -26,6 +26,7 @@ constexpr Switch kViceCity[] = {
     {"two_hands", "Two-Handed Guns", "The left grip steadies a long gun", true},
     {"scope", "Rifle Scope", "Bring the rifle to your eye; the stick zooms", true},
     {"aim_dot", "Dot on Your Target", "A red light on whoever you'd hit", true},
+    {"car_interior", "80s Car Interior", "A dash with a stereo, dials that work and a round wheel", true},
     {"guns", "A Set of Guns", "A bat, five guns and grenades from the start, refilled when empty", false},
     {"easy_aim", "Easier Aiming", "Hits people further from where you point", false},
     {"drive_by", "Shoot From the Car", "Grip away from the wheel to draw", true},
