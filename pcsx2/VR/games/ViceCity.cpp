@@ -339,7 +339,6 @@ namespace VR::GameDriver::Games
 		std::atomic<bool> s_gun_in_hand{false}, s_photo{false}, s_wheel_held{false}, s_car_gun{false};
 		std::atomic<float> s_steer{0}, s_lean{0};
 		std::atomic<bool> s_scoped{false};
-		float s_gas = 0; // that thread's own
 		std::atomic<int> s_radio{0}; // vsyncs the button is still down
 
 		// ---- development: a script of the hands and head (PSXR_DEV_HANDS=file) ----
@@ -1813,6 +1812,9 @@ namespace VR::GameDriver::Games
 		bool Arm(const Host* host)
 		{
 			s_host = host;
+			// Still coming in from the disc? This is near the end of the code. (Zero: a state saved with the change in.)
+			if (const uint32_t late = Get<uint32_t>(0x0041E7A8); (late != 0x0C099714 && late != 0) || Get<uint32_t>(0x002485DC) != 0x0C04C930)
+				return false;
 			g = {};
 			DevLoad();
 			ReadSettings();
@@ -1971,9 +1973,10 @@ namespace VR::GameDriver::Games
 			{
 				// A gun fires from the hand (PlayerThinks); a fist, a bat or a bottle is the game's own move.
 				out.b[kCircle] = r.trigger > 0.4f && !s_gun_in_hand.load(std::memory_order_relaxed) ? 1.0f : 0.0f;
-				out.b[kCross] = l.trigger > 0.3f ? 1.0f : 0.0f; // run
-				out.b[kSquare] = on(kA);                        // jump
-				out.b[kL3] = on(kB);                            // crouch
+				// The buttons that go together are on one hand, in the places the game's own controller has them.
+				out.b[kCross] = l.trigger > 0.3f ? 1.0f : on(kA); // run; the trigger leaves the thumb its stick
+				out.b[kSquare] = on(kB);                        // jump
+				out.b[kL3] = l.stick_click ? 1.0f : 0.0f;       // crouch
 				out.b[kL1] = on(kX);                            // the phone
 				if (!s_scoped.load(std::memory_order_relaxed)) // the zoom's then
 				{
@@ -1982,21 +1985,16 @@ namespace VR::GameDriver::Games
 				}
 				if (s_photo.load(std::memory_order_relaxed))
 					out.b[kR1] = l.grip > 0.5f ? 1.0f : 0.0f; // the camera up to the eye
-				s_gas = 0;
 			}
 			else
 			{
-				// With a gun out the right trigger fires it, and the foot stays where it was on the gas until the brake.
-				if (!s_car_gun.load(std::memory_order_relaxed))
-					s_gas = r.trigger;
-				else if (l.trigger > 0.2f)
-					s_gas = 0;
-				out.b[kCross] = s_gas > 0.05f ? s_gas : 0.0f;
-				out.b[kSquare] = l.trigger > 0.05f ? l.trigger : 0.0f;
+				out.b[kCross] = on(kA);  // gas
+				out.b[kSquare] = on(kB); // brake, and back
+				// The handbrake; with a gun out the right trigger fires it, and the left one brakes.
+				out.b[kR1] = (r.trigger > 0.3f && !s_car_gun.load(std::memory_order_relaxed)) || l.trigger > 0.3f ? 1.0f : 0.0f;
 				if (std::abs(out.lx) < 0.15f)
 					out.lx = s_wheel_held.load(std::memory_order_relaxed) ? s_steer.load(std::memory_order_relaxed) : s_lean.load(std::memory_order_relaxed);
-				out.b[kR1] = on(kA);               // handbrake
-				out.b[kL3] = on(kB);               // horn
+				out.b[kL3] = l.stick_click ? 1.0f : 0.0f; // horn
 				out.b[kL1] = on(kX);               // radio
 				if (const int left = s_radio.load(std::memory_order_relaxed); left > 0)
 				{

@@ -43,6 +43,10 @@ namespace VR::GameDriver
 
 		const Game* s_game = nullptr; // armed
 		const Game* s_refused = nullptr;
+		// A game is asked again after a refusal: it may still have been coming in from the disc.
+		constexpr int kAskAgainVsyncs = 15;
+		int s_asked_ago = 0;
+		bool s_quiet = false; // the refusal has been said
 		std::vector<Word> s_words;
 		Drawn s_drawn;
 		Hud s_hud = Hud::Usual;
@@ -67,7 +71,8 @@ namespace VR::GameDriver
 		bool HostHook(u32 pc, u32 expect, int id)
 		{
 			const auto refuse = [pc](const char* why) {
-				Console.WarningFmt("(VR) driver: no hook at {:#010x}: {}.", pc, why);
+				if (!s_quiet)
+					Console.WarningFmt("(VR) driver: no hook at {:#010x}: {}.", pc, why);
 				return false;
 			};
 			const int n = Detail::s_count.load(std::memory_order_relaxed);
@@ -98,7 +103,8 @@ namespace VR::GameDriver
 			// A state saved with the driver in has its words already.
 			if (now != expect && now != word)
 			{
-				Console.WarningFmt("(VR) driver: {:#010x} holds {:#010x}, not {:#010x}; left alone.", address, now, expect);
+				if (!s_quiet)
+					Console.WarningFmt("(VR) driver: {:#010x} holds {:#010x}, not {:#010x}; left alone.", address, now, expect);
 				return false;
 			}
 			for (Word& w : s_words)
@@ -234,10 +240,14 @@ namespace VR::GameDriver
 		const Game* g = Find(name);
 		if (s_game && (s_game != g || state_loaded))
 			Release(s_game == g); // a loaded state holds this driver's words, or the game's own: both are known
-		if (!g || (g == s_refused && !state_loaded) || !ExecHook::Supported())
+		if (!g || !ExecHook::Supported())
 			return false;
 		if (!s_game)
 		{
+			if (g == s_refused && !state_loaded && ++s_asked_ago < kAskAgainVsyncs)
+				return false;
+			s_asked_ago = 0;
+			s_quiet = g == s_refused;
 			s_refused = g;
 			s_host = Host{kVersion, eeMem->Main, Ps2MemSize::MainRam, HostHook, HostCode, HostLog, HostSetting, HostDrew, HostHud,
 				HostBuzz};
@@ -249,7 +259,8 @@ namespace VR::GameDriver
 				for (const Word& w : s_words)
 					WriteWord(w.address, w.was);
 				s_words.clear();
-				Console.WarningFmt("(VR) driver: {} did not take the game.", g->name);
+				if (!s_quiet)
+					Console.WarningFmt("(VR) driver: {} did not take the game yet.", g->name);
 				return false;
 			}
 			s_refused = nullptr;
