@@ -34,6 +34,7 @@ namespace VR::GameDriver::Games
 		V3 operator+(V3 a, V3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
 		V3 operator-(V3 a, V3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
 		V3 operator*(V3 a, float s) { return {a.x * s, a.y * s, a.z * s}; }
+		V3 Cross(V3 a, V3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
 		float Dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 		float Length(V3 a) { return std::sqrt(Dot(a, a)); }
 		V3 Unit(V3 a)
@@ -91,6 +92,12 @@ namespace VR::GameDriver::Games
 				std::memcpy(s_host->ram + a, &v, sizeof(T));
 		}
 		Basis GetBasis(uint32_t a) { return {Get<V3>(a), Get<V3>(a + 0x10), Get<V3>(a + 0x20)}; }
+		void PutBasis(uint32_t a, const Basis& b)
+		{
+			Put(a, b.r);
+			Put(a + 0x10, b.f);
+			Put(a + 0x20, b.u);
+		}
 		bool Pointer(uint32_t p) { return p >= 0x00100000 && p < s_host->ram_size && (p & 3) == 0; }
 
 		void Log(const char* format, ...)
@@ -110,11 +117,60 @@ namespace VR::GameDriver::Games
 		constexpr uint32_t kCamMode = 0x005BB0AC, kCamSize = 0x1CC;
 		constexpr uint32_t kPlayer = 0x005D13C0;
 		constexpr uint32_t kPedCar = 0x3BC, kPedInCar = 0x3C0;
+		constexpr uint32_t kPedClump = 0x44, kPedState = 0x258, kPedHealth = 0x368, kPedGuns = 0x41C, kPedGunSlot = 0x518, kGunSize = 0x18;
+		constexpr uint32_t kGunInfo = 0x004DFCA0, kGunInfoSize = 100; // its way of firing, range, rate, ...; muzzle at +0x28
+		constexpr uint32_t kFireGun = 0x00158700; // (gun, who, muzzle)
+		// From the game's global pointer:
+		constexpr int32_t kGpTime = -0x101C, kGpPeds = -0x124C, kGpIgnore = -0xFCC;
+
+		enum GunType : uint32_t
+		{
+			kChainsaw = 11,
+			kGrenade = 12,
+			kMolotov = 15,
+			kColt = 17,
+			kPython = 18,
+			kShotgun = 19,
+			kSpas = 20,
+			kStubby = 21,
+			kTec9 = 22,
+			kRuger = 27,
+			kSniper = 28,
+			kLaserSniper = 29,
+			kRocket = 30,
+			kFlamer = 31,
+			kM60 = 32,
+			kMinigun = 33,
+		};
+		bool HandGun(uint32_t type) { return (type >= kColt && type <= kRuger) || type == kM60 || type == kMinigun; }
+		bool Automatic(uint32_t type) { return (type >= kTec9 && type <= kRuger) || type == kM60 || type == kMinigun; }
+
+		// Tommy's bones, by the skeleton's own numbers. Each has its long side along its first axis.
+		enum Bone
+		{
+			kSpine = 3,
+			kNeck = 4,
+			kHead = 5,
+			kRightCollar = 21,
+			kRightArm = 22,
+			kRightFore = 23,
+			kRightHand = 24,
+			kRightFingers = 25,
+			kLeftCollar = 31,
+			kLeftArm = 32,
+			kLeftFore = 33,
+			kLeftHand = 34,
+			kLeftFingers = 35,
+		};
 
 		enum Hook
 		{
 			kSetFov,
 			kNearPlane,
+			kDrawPed,
+			kPlayerThinks,
+			kGlowSource, // which of the two screen buffers a texture is
+			kBullet, // the line a bullet is about to be tested along
 		};
 
 		// ---- what is going on ----
@@ -141,6 +197,25 @@ namespace VR::GameDriver::Games
 			float turn = 0; // the right stick, -1..1
 			bool snap_armed = true;
 			uint32_t pictures = 0;
+
+			// As the last picture took them: Tommy's body is drawn to match.
+			bool drawn = false;
+			V3 eye;
+			Basis look;
+			bool hand_seen[2] = {};
+			V3 hand_at[2];
+			Basis hand_turn[2];
+
+			// Shooting.
+			bool firing = false; // the game's own routine is running, called from here
+			uint32_t kept_a0 = 0, kept_ra = 0, kept_ignore = 0, kept_gun = 0;
+			int kept_ammo = 0;
+			V3 shot_from, shot_to;
+			uint32_t shot_at = 0; // who
+			bool trigger_held = false;
+			uint32_t next_shot = 0; // the game's clock, ms
+			float kick = 0;         // the gun's jump, 1 fading to 0
+			uint32_t random = 1;
 		};
 		State g;
 
@@ -151,12 +226,18 @@ namespace VR::GameDriver::Games
 			float snap = 30;
 			float eye_height = 0.68f;
 			float lens = 0; // tangent of half the width; 0: the headset's
+			bool trails = false;
+			bool body = true;
+			bool arms = true;
+			float aim_help = 14; // degrees off the line at which a person is still hit; 0: none
+			float grip_back = 0.09f, grip_down = 0.03f; // from where the controller points to the wrist
 		};
 		Settings s_set;
 
 		// What the libretro thread needs.
 		std::atomic<int> s_scene{0};
 		std::atomic<float> s_pad_turn{0};
+		std::atomic<bool> s_gun_in_hand{false};
 
 		// ---- development: a script of the hands and head (PSXR_DEV_HANDS=file) ----
 
@@ -332,6 +413,313 @@ namespace VR::GameDriver::Games
 			return room;
 		}
 
+		/// A hand in the world: where its wrist is; forward along the pointing line, right, up.
+		void HandNow(const Room& room, int h, V3& at, Basis& turn)
+		{
+			const Hand& hand = g.in.hand[h];
+			turn = room.turn * FromXrTurn(hand.quat);
+			at = room.PlaceFrom(hand.pos, g.head_from) - turn.f * s_set.grip_back - turn.u * s_set.grip_down;
+		}
+		bool HandSeen(int h) { return g.in.hands_valid && g.in.hand[h].active; }
+
+		// ---- Tommy's body ----
+
+		uint32_t Skeleton(uint32_t ped)
+		{
+			// The clump's frame, its first child, and the skeleton hung on one of them.
+			const uint32_t frame = Get<uint32_t>(Get<uint32_t>(ped + kPedClump) + 4);
+			for (uint32_t f = Get<uint32_t>(frame + 0x98); Pointer(f); f = Get<uint32_t>(f + 0x9C))
+			{
+				for (uint32_t o = 0xA0; o < 0xC0; o += 4)
+				{
+					const uint32_t s = Get<uint32_t>(f + o);
+					if (Pointer(s) && Get<uint32_t>(s + 4) == 24 && Pointer(Get<uint32_t>(s + 0x28)) && Pointer(Get<uint32_t>(s + 0x30)))
+						return s;
+				}
+			}
+			return 0;
+		}
+
+		struct Bones
+		{
+			uint32_t at[64] = {};
+			bool Read(uint32_t ped)
+			{
+				const uint32_t s = Skeleton(ped);
+				if (!s)
+					return false;
+				const uint32_t m = Get<uint32_t>(s + 0x28), ids = Get<uint32_t>(s + 0x30);
+				for (uint32_t i = 0; i < 24; i++)
+				{
+					if (const uint32_t id = Get<uint32_t>(ids + 16 * i); id < 64)
+						at[id] = m + 0x40 * i;
+				}
+				for (const int b : {kSpine, kNeck, kHead, kRightCollar, kRightArm, kRightFore, kRightHand, kRightFingers, kLeftCollar, kLeftArm,
+						 kLeftFore, kLeftHand, kLeftFingers})
+				{
+					if (!at[b])
+						return false;
+				}
+				return true;
+			}
+			V3 Pos(int b) const { return Get<V3>(at[b] + 0x30); }
+			void SetPos(int b, V3 p) const { Put(at[b] + 0x30, p); }
+			Basis Turn(int b) const { return GetBasis(at[b]); }
+			void SetTurn(int b, const Basis& t) const { PutBasis(at[b], t); }
+			void Shrink(int b) const { PutBasis(at[b], Basis{{0, 0, 0}, {0, 0, 0}, {0, 0, 0}}); }
+		};
+
+		/// The arm from its shoulder to a wrist put at `wrist`, the hand turned so its fingers lie along `turn.f`.
+		void PutArm(const Bones& b, bool right, V3 wrist, const Basis& turn, const Basis& body)
+		{
+			const int arm = right ? kRightArm : kLeftArm, fore = arm + 1, hand = arm + 2, fingers = arm + 3, collar = arm - 1;
+			V3 shoulder = b.Pos(arm);
+			const float upper = std::clamp(Length(b.Pos(fore) - shoulder), 0.1f, 0.6f);
+			const float lower = std::clamp(Length(b.Pos(hand) - b.Pos(fore)), 0.1f, 0.6f);
+			V3 reach = wrist - shoulder;
+			float far = Length(reach);
+			if (const float most = (upper + lower) * 0.995f; far > most)
+			{
+				// The shoulder gives, so the hand is where the player's is.
+				const V3 give = reach * ((far - most) / far);
+				shoulder = shoulder + give;
+				b.SetPos(collar, b.Pos(collar) + give * 0.6f);
+				reach = wrist - shoulder;
+				far = most;
+			}
+			far = std::max(far, std::abs(upper - lower) + 0.03f);
+			const V3 along = Unit(reach);
+			const float cosine = std::clamp((upper * upper + far * far - lower * lower) / (2 * upper * far), -1.0f, 1.0f);
+			const float side = std::sqrt(1 - cosine * cosine);
+			const V3 out = body.r * (right ? 0.45f : -0.45f) - body.u * 0.85f - body.f * 0.25f;
+			const V3 bend = Unit(out - along * Dot(out, along));
+			const V3 elbow = shoulder + along * (upper * cosine) + bend * (upper * side);
+
+			const Basis hand_was = b.Turn(hand);
+			const V3 finger_off = hand_was.In(b.Pos(fingers) - b.Pos(hand));
+			const Basis finger_was = b.Turn(fingers);
+			const Basis finger_in = {hand_was.In(finger_was.r), hand_was.In(finger_was.f), hand_was.In(finger_was.u)};
+
+			const V3 x1 = Unit(elbow - shoulder), x2 = Unit(wrist - elbow);
+			V3 hinge = Cross(x2, x1);
+			hinge = Length(hinge) > 0.02f ? Unit(hinge) : Unit(Cross(bend, along));
+			b.SetPos(arm, shoulder);
+			b.SetTurn(arm, {x1, Cross(hinge, x1), hinge});
+			b.SetPos(fore, elbow);
+			b.SetTurn(fore, {x2, Cross(hinge, x2), hinge});
+			// The hand: fingers forward, the palm inward; the game hangs the gun on exactly this.
+			const Basis h = right ? Basis{turn.f, turn.r * -1.0f, turn.u} : Basis{turn.f, turn.r, turn.u * -1.0f};
+			b.SetPos(hand, wrist);
+			b.SetTurn(hand, h);
+			b.SetPos(fingers, wrist + h * finger_off);
+			b.SetTurn(fingers, h * finger_in);
+		}
+
+		/// Tommy is about to be drawn, his bones ready: the body under the player's eyes, no head, the arms to the hands.
+		void DressTommy(uint32_t ped)
+		{
+			Bones b;
+			if (!g.drawn || g.scene == Scene::Flat || !b.Read(ped))
+				return;
+			if (!s_set.body)
+			{
+				for (const uint32_t m : b.at)
+				{
+					if (m)
+						PutBasis(m, Basis{{0, 0, 0}, {0, 0, 0}, {0, 0, 0}});
+				}
+				return;
+			}
+			const Basis body = g.scene == Scene::Car ? GetBasis(g.car) : Heading(HeadingOf(Get<V3>(ped + 0x10)));
+			// The neck stays behind and below the eyes, however the walk leans.
+			const V3 neck = g.eye - body.f * 0.13f - Heading(HeadingOf(g.look.f)).f * 0.05f;
+			V3 move = neck - b.Pos(kNeck);
+			move.z = std::min(0.0f, g.eye.z - 0.17f - b.Pos(kNeck).z);
+			for (const uint32_t m : b.at)
+			{
+				if (m)
+					Put(m + 0x30, Get<V3>(m + 0x30) + move);
+			}
+			const V3 stump = b.Pos(kNeck) - Unit(b.Pos(kNeck) - b.Pos(kSpine)) * 0.03f;
+			for (const int h : {kNeck, kHead})
+			{
+				b.Shrink(h);
+				b.SetPos(h, stump);
+			}
+			if (!s_set.arms)
+				return;
+			for (int h = 0; h < 2; h++)
+			{
+				if (!g.hand_seen[h])
+					continue;
+				Basis turn = g.hand_turn[h];
+				V3 at = g.hand_at[h];
+				if (h == 1 && g.kick > 0.01f)
+				{
+					// The gun jumps up and back.
+					const float a = g.kick * 0.16f, c = std::cos(a), s = std::sin(a);
+					turn = {turn.r, turn.f * c + turn.u * s, turn.u * c - turn.f * s};
+					at = at - turn.f * (0.03f * g.kick);
+				}
+				PutArm(b, h == 1, at, turn, body);
+			}
+		}
+
+		// ---- shooting ----
+
+		uint32_t GunType(uint32_t gun) { return Get<uint32_t>(gun); }
+		uint32_t GunNow(uint32_t ped)
+		{
+			const int slot = Get<int8_t>(ped + kPedGunSlot);
+			return slot >= 0 && slot < 10 ? ped + kPedGuns + kGunSize * static_cast<uint32_t>(slot) : 0;
+		}
+
+		/// Who the line comes nearest to, and where on them: in front, in range, no more than aim_help off.
+		uint32_t FindTarget(uint32_t me, uint32_t gp, V3 from, V3 dir, float range, V3& point)
+		{
+			const uint32_t pool = Get<uint32_t>(gp + static_cast<uint32_t>(kGpPeds));
+			if (!Pointer(pool) || s_set.aim_help <= 0)
+				return 0;
+			const uint32_t first = Get<uint32_t>(pool), flags = Get<uint32_t>(pool + 4), count = Get<uint32_t>(pool + 8);
+			if (!Pointer(first) || flags < 0x100000 || count > 400)
+				return 0;
+			uint32_t best = 0;
+			float best_off = s_set.aim_help * kPi / 180.0f;
+			for (uint32_t i = 0; i < count; i++)
+			{
+				const uint32_t ped = first + 0x700 * i;
+				if ((Get<uint8_t>(flags + i) & 0x80) || ped == me)
+					continue;
+				const uint32_t state = Get<uint32_t>(ped + kPedState);
+				if (state == 0x36 || state == 0x37 || Get<float>(ped + kPedHealth) <= 0)
+					continue;
+				const V3 at = Get<V3>(ped + 0x30);
+				const float along = Dot(at - from, dir);
+				if (along < 0.3f || along > range)
+					continue;
+				// The point of them, from the shins to the top of the head, nearest the line.
+				const V3 on = from + dir * along;
+				const V3 p = {at.x, at.y, std::clamp(on.z, at.z - 0.7f, at.z + 0.72f)};
+				const V3 to = p - from;
+				const float off = std::acos(std::clamp(Dot(Unit(to), dir), -1.0f, 1.0f));
+				if (off < best_off)
+				{
+					best_off = off;
+					best = ped;
+					point = p;
+				}
+			}
+			return best;
+		}
+
+		uint32_t ShotPause(uint32_t type, uint32_t info)
+		{
+			switch (type)
+			{
+				case kPython:
+					return 380;
+				case kShotgun:
+					return 850;
+				case kSpas:
+					return 320;
+				case kStubby:
+					return 550;
+				default:
+					return std::clamp<uint32_t>(Get<uint32_t>(info + 8), 30, 1000);
+			}
+		}
+
+		/// Tommy's turn to think, the start of his own routine: a pulled trigger calls the game's gun here.
+		void PlayerThinks(Regs& r)
+		{
+			const uint32_t ped = Get<uint32_t>(kPlayer), gp = r.get(28);
+			if (g.firing)
+			{
+				// Back from the gun.
+				g.firing = false;
+				r.set(4, g.kept_a0);
+				r.set(31, g.kept_ra);
+				r.set(29, r.get(29) + 0x80);
+				Put(gp + static_cast<uint32_t>(kGpIgnore), g.kept_ignore);
+				const uint32_t type = GunType(g.kept_gun);
+				if (r.get(2) & 0xFF)
+				{
+					g.kick = 1;
+					s_host->buzz(1, type >= kShotgun && type <= kStubby ? 1.0f : type == kPython ? 0.9f : 0.6f, 0.06f);
+				}
+				if (s_dev_on)
+					Log("shot with %u: %s, ammo %d, at %x", type, (r.get(2) & 0xFF) ? "fired" : "no", Get<int32_t>(g.kept_gun + 0xC), g.shot_at);
+				return;
+			}
+			if (r.get(4) != ped || g.scene == Scene::Flat || !g.calibrated || !HandSeen(1))
+				return;
+			const uint32_t gun = GunNow(ped);
+			const uint32_t type = gun ? GunType(gun) : 0;
+			const bool pulled = g.in.hand[1].trigger > (g.trigger_held ? 0.35f : 0.5f);
+			const bool again = g.trigger_held;
+			if (!pulled || !HandGun(type) || g.scene != Scene::Foot)
+			{
+				g.trigger_held = pulled;
+				return;
+			}
+			const uint32_t now = Get<uint32_t>(gp + static_cast<uint32_t>(kGpTime));
+			if ((again && !Automatic(type)) || static_cast<int32_t>(now - g.next_shot) < 0 || Get<uint32_t>(gun + 4) > 1)
+			{
+				// Too soon, or the gun is being loaded: a pull then still counts once it can fire.
+				g.trigger_held = again;
+				return;
+			}
+			g.trigger_held = true;
+			const uint32_t info = kGunInfo + kGunInfoSize * type;
+			V3 wrist;
+			Basis turn;
+			HandNow(RoomNow(ped), 1, wrist, turn);
+			const V3 muzzle = Get<V3>(info + 0x28);
+			const V3 from = wrist + turn.f * std::min(muzzle.x, 0.9f) - turn.r * muzzle.y + turn.u * muzzle.z;
+			const float range = std::max(Get<float>(info + 4), 30.0f);
+			if (!Finite(from) || !Finite(turn.f))
+				return;
+			V3 at = from + turn.f * range;
+			g.shot_at = FindTarget(ped, gp, from, turn.f, range, at);
+			// A bullet goes on through the point.
+			g.shot_from = from;
+			g.shot_to = from + Unit(at - from) * range;
+			g.next_shot = now + ShotPause(type, info);
+			g.firing = true;
+			g.kept_a0 = r.get(4);
+			g.kept_ra = r.get(31);
+			g.kept_gun = gun;
+			g.kept_ignore = Get<uint32_t>(gp + static_cast<uint32_t>(kGpIgnore));
+			const uint32_t muzzle_at = r.get(29) - 0x40;
+			Put(muzzle_at, from);
+			r.set(4, gun);
+			r.set(5, ped);
+			r.set(6, muzzle_at);
+			r.set(29, r.get(29) - 0x80);
+			r.set(31, r.pc);
+			r.jump = kFireGun;
+		}
+
+		/// The game tests a line for a bullet: (from, to, ...). Ours goes where the hand points.
+		void AimBullet(Regs& r)
+		{
+			if (!g.firing)
+				return;
+			const uint32_t type = GunType(g.kept_gun);
+			V3 to = g.shot_to;
+			if (type >= kShotgun && type <= kStubby)
+			{
+				const auto spread = [&] {
+					g.random = g.random * 1664525u + 1013904223u;
+					return (static_cast<float>(g.random >> 16) / 32768.0f - 1.0f) * 0.035f;
+				};
+				const float far = Length(to - g.shot_from);
+				to = to + V3{spread(), spread(), spread()} * far;
+			}
+			Put(r.get(4), g.shot_from);
+			Put(r.get(5), to);
+		}
+
 		void Step()
 		{
 			const Scene now = SceneNow();
@@ -357,6 +745,12 @@ namespace VR::GameDriver::Games
 				Log("scene %d (camera mode %d)", static_cast<int>(now), Get<int16_t>(kCamMode + kCamSize * Get<uint8_t>(kActiveCam)));
 				(void)head;
 				g.scene = now;
+				g.drawn = false;
+			}
+			g.kick = std::max(0.0f, g.kick - kStep * 6.0f);
+			{
+				const uint32_t gun = Pointer(ped) ? GunNow(ped) : 0;
+				s_gun_in_hand.store(gun && HandGun(GunType(gun)), std::memory_order_relaxed);
 			}
 			s_scene.store(static_cast<int>(now), std::memory_order_release);
 			if (now == Scene::Flat)
@@ -425,6 +819,15 @@ namespace VR::GameDriver::Games
 			Put(kCamera + 0x10, look.f);
 			Put(kCamera + 0x20, look.u);
 			Put(kCamera + 0x30, eye);
+			g.drawn = true;
+			g.eye = eye;
+			g.look = look;
+			for (int h = 0; h < 2; h++)
+			{
+				g.hand_seen[h] = HandSeen(h);
+				if (g.hand_seen[h])
+					HandNow(room, h, g.hand_at[h], g.hand_turn[h]);
+			}
 			// The left stick walks where the head looks.
 			if (std::hypot(look.f.x, look.f.y) > 0.05f)
 				Put(kCameraHeading, std::atan2(look.f.x, look.f.y));
@@ -443,6 +846,12 @@ namespace VR::GameDriver::Games
 			s_set.snap = std::clamp(Setting("snap_degrees", 30), 10.0f, 90.0f);
 			s_set.eye_height = std::clamp(Setting("eye_height", 0.68f), 0.2f, 1.2f);
 			s_set.lens = Setting("lens_tan", 0);
+			s_set.trails = Setting("trails", 0) != 0;
+			s_set.body = Setting("body", 1) != 0;
+			s_set.arms = Setting("arms", 1) != 0;
+			s_set.aim_help = std::clamp(Setting("aim_help", 14), 0.0f, 45.0f);
+			s_set.grip_back = std::clamp(Setting("grip_back", 0.09f), -0.2f, 0.3f);
+			s_set.grip_down = std::clamp(Setting("grip_down", 0.03f), -0.2f, 0.3f);
 		}
 
 		bool Arm(const Host* host)
@@ -451,7 +860,14 @@ namespace VR::GameDriver::Games
 			g = {};
 			DevLoad();
 			ReadSettings();
-			const bool ok = host->hook(0x002485DC, 0x0C04C930, kSetFov) && host->hook(0x003AEA48, Get<uint32_t>(0x003AEA48), kNearPlane);
+			bool ok = host->hook(0x002485DC, 0x0C04C930, kSetFov) && host->hook(0x003AEA48, Get<uint32_t>(0x003AEA48), kNearPlane) &&
+			          host->hook(0x001B2D34, 0x0C098BEC, kDrawPed) && host->hook(0x001D14A0, 0x27BDFF80, kPlayerThinks);
+			for (const uint32_t pc : {0x00155554u, 0x00155600u, 0x00155680u, 0x00155A58u, 0x00155C8Cu, 0x00151108u, 0x001512A0u})
+				ok = ok && host->hook(pc, 0x0C0AB6A4, kBullet);
+			// The last picture is laid over each one, tinted: the game's glow, and its trails. Of this picture itself, only
+			// the glow is left.
+			if (!s_set.trails)
+				ok = ok && host->hook(0x003D0858, 0x30420001, kGlowSource);
 			host->hud(Hud::All);
 			return ok;
 		}
@@ -479,6 +895,20 @@ namespace VR::GameDriver::Games
 				case kNearPlane:
 					if (g.scene != Scene::Flat)
 						r.setf(12, 0.08f);
+					break;
+				case kDrawPed:
+					if (r.get(18) == Get<uint32_t>(kPlayer))
+						DressTommy(r.get(18));
+					break;
+				case kPlayerThinks:
+					PlayerThinks(r);
+					break;
+				case kGlowSource:
+					if (r.get(17) == Get<uint32_t>(r.get(28) - 0x6EC) && g.scene != Scene::Flat)
+						r.set(2, r.get(2) ^ 1);
+					break;
+				case kBullet:
+					AimBullet(r);
 					break;
 			}
 		}
@@ -520,7 +950,8 @@ namespace VR::GameDriver::Games
 			out.b[kTriangle] = on(kY);
 			if (scene == Scene::Foot)
 			{
-				out.b[kCircle] = r.trigger > 0.4f ? 1.0f : 0.0f;
+				// A gun fires from the hand (PlayerThinks); a fist, a bat or a bottle is the game's own move.
+				out.b[kCircle] = r.trigger > 0.4f && !s_gun_in_hand.load(std::memory_order_relaxed) ? 1.0f : 0.0f;
 				out.b[kCross] = l.trigger > 0.3f ? 1.0f : 0.0f; // run
 				out.b[kSquare] = on(kA);                        // jump
 				out.b[kL3] = on(kB);                            // crouch
