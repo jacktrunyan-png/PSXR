@@ -247,6 +247,7 @@ namespace VR::GameDriver::Games
 			V3 head_was;
 			float yaw_was = 0;
 			bool head_known = false;
+			std::chrono::steady_clock::time_point head_time;
 			V3 head_from;           // where the head was (OpenXR, metres) when it was put at Tommy's eyes
 			float head_yaw_from = 0; // and which way it looked
 			float heading = 0;      // on foot: where the room's front looks in the city
@@ -1706,7 +1707,12 @@ namespace VR::GameDriver::Games
 			}
 			const V3 at{g.in.head_pos[0], g.in.head_pos[1], g.in.head_pos[2]};
 			const float yaw = HeadingOf(FromXrTurn(g.in.head_quat).f);
-			const bool jumped = g.head_known && (std::abs(Wrap(yaw - g.yaw_was)) > 0.35f || Length(at - g.head_was) > 0.30f);
+			// Faster than anyone turns or steps, by the real clock: after a hitch of the game a plain look aside is as large.
+			const auto time = std::chrono::steady_clock::now();
+			const float took = std::max(std::chrono::duration<float>(time - g.head_time).count(), 0.011f);
+			const float turned = std::abs(Wrap(yaw - g.yaw_was)), moved = Length(at - g.head_was);
+			const bool jumped = g.head_known && ((turned > 0.35f && turned > 15.0f * took) || (moved > 0.30f && moved > 8.0f * took));
+			g.head_time = time;
 			g.head_was = at;
 			g.yaw_was = yaw;
 			g.head_known = true;
