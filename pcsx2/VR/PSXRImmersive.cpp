@@ -5,6 +5,7 @@
 
 #include "VR/CameraDriver.h"
 
+#include "GS/Renderers/Common/GSPsxrDepth.h"
 #include "GS/Renderers/Common/GSPsxrEyes.h"
 
 #include "DebugTools/Breakpoints.h"
@@ -161,12 +162,15 @@ namespace PSXRImmersive
 		// How far each eye's picture moves things, for the frames the GS draws from here on (GSPsxrEyes).
 		void SetEyeShift()
 		{
-			float shift = -1.0f;
+			float shift = -1.0f, depth_near = 0.0f;
 			VR::CameraDriver::Take t;
 			if (s_enabled && VR::CameraDriver::GetStatus().tracking)
 			{
 				shift = 0.0f;
-				if (VR::CameraDriver::LatestTake(&t) && t.units_per_metre > 0.0f && t.fov_tan_h > 0.0f)
+				// World Scale: in a bigger world the same point is farther away.
+				if (VR::CameraDriver::LatestTake(&t))
+					depth_near = t.depth_near * s_world / 100.0f;
+				if (t.id && t.units_per_metre > 0.0f && t.fov_tan_h > 0.0f)
 				{
 					// PSXR next-scale: World Scale: a bigger world is fewer game units a metre (Azahar VR's
 					// solve), for the eyes and the HUD's place alike.
@@ -176,6 +180,10 @@ namespace PSXRImmersive
 				}
 			}
 			GSPsxrEyes::s_flat.store(s_enabled && shift < 0.0f && VR::CameraDriver::GetStatus().look, std::memory_order_relaxed);
+			const float was_near = GSPsxrDepth::s_near.exchange(depth_near, std::memory_order_relaxed);
+			if ((was_near > 0.0f) != (depth_near > 0.0f))
+				Console.WriteLnFmt("(VR) Immersive: {} (nearest depth at {:.1f} cm)",
+					depth_near > 0.0f ? "the eyes are made from the picture's depth" : "no eyes from depth", depth_near * 100.0f);
 			const float was = GSPsxrEyes::s_shift.exchange(shift, std::memory_order_relaxed);
 			if ((was > 0.0f) != (shift > 0.0f))
 				Console.WriteLnFmt("(VR) Immersive: {} (half eye distance {:.1f} mm, {:.3f} units a metre, lens tan {:.3f})",
@@ -376,7 +384,8 @@ namespace PSXRImmersive
 		fs.flags = 0; // what it was drawn for, not news (RECENTERED was for the frame that asked)
 		// Each eye's picture is drawn from its own place. One picture for both eyes: for the head (eye 0's orientation,
 		// BeforeFrame) from between the eyes.
-		const bool own_eyes = stereo && t.units_per_metre > 0.0f;
+		// From its depth (depthNear) the host makes both, each from its own place too.
+		const bool own_eyes = (stereo && t.units_per_metre > 0.0f) || t.depth_near > 0.0f;
 		for (int i = 0; i < 3 && !own_eyes; i++)
 			fs.eyes[0].position[i] = fs.eyes[1].position[i] = 0.5f * (h->fs.eyes[0].position[i] + h->fs.eyes[1].position[i]);
 		if (t.turned)

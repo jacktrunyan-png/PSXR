@@ -56,10 +56,22 @@ CoreFrame FramePasses::MakeEyes(const CoreFrame& core_frame, float holo, float m
         zb = zbuffer;
     }
     zb.convergence_depth = convergence_depth;
+    // Immersive with a depth whose distances are known: the eyes at the game's own scale.
+    if (core_frame.depth.image) {
+        ZBufferSettings real;
+        real_eyes = RealEyes(core_frame, &real);
+        if (real_eyes) {
+            real_settings = real;
+        }
+    }
+    const bool real = real_eyes && core_frame.tracked && !core_frame.stereo;
+    if (real) {
+        zb = real_settings;
+    }
     // Eased in over kZBufferEaseFrames when the core starts sending depth, and out when it stops
     // (PSP sends none for a 2D menu): the last shift map over the flat picture, fading (Azahar's
     // eased convergence is the model). A tracked frame or Z-Buffer 3D off: flat at once.
-    const bool can_shift = zb.on && !core_frame.stereo && !core_frame.tracked;
+    const bool can_shift = zb.on && !core_frame.stereo && (real || !core_frame.tracked);
     const bool has_depth = core_frame.depth.image != VK_NULL_HANDLE;
     constexpr float kStep = 1.0f / static_cast<float>(kZBufferEaseFrames);
     if (!can_shift) {

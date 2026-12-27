@@ -137,6 +137,37 @@ void Pushes() {
     CHECK(DepthShiftPushFor(r, true, false, false, s, 0, 0.0f, 1.0f).src[2] == 0.0f);
 }
 
+// Immersive's eyes from a depth with known distances (NFL 2K5: 4 cm at depth 1).
+void Real() {
+    g_name = "real";
+    CoreFrame f;
+    f.tracked = f.view_valid = f.depth_reversed = true;
+    f.depth_near = 0.04f;
+    f.view[0].position[0] = -0.032f;
+    f.view[1].position[0] = 0.032f; // tangents 1 each way: 2 m wide a metre away
+    ZBufferSettings s;
+    CHECK(RealEyes(f, &s));
+    const PixelRect r{0, 0, 2000, 1500};
+    // Where the shader puts a point of depth d (its shift map, then both moves), off the far's place.
+    const auto moved = [&](float d, int eye) {
+        const DepthShiftPush p = DepthShiftPushFor(r, true, false, false, s, eye, 0.0f, 1.0f);
+        const float t = std::fmin(std::fmax(1.0f - d / p.extra[3], -p.extra[1]), 1.0f);
+        return p.shift[0] * t + p.more[3];
+    };
+    // At 5 m half the eyes' distance is 0.032 / 5 of a metre-wide tangent: 6.4 of 1000 pixels.
+    CHECK(Near(moved(0.04f / 5.0f, 0), 6.4f, 1e-2f) && Near(moved(0.04f / 5.0f, 1), -6.4f, 1e-2f));
+    CHECK(Near(moved(0.04f / 30.0f, 0), 1.0667f, 1e-2f));
+    CHECK(Near(moved(0.0f, 0), 0.0f, 1e-3f)); // the sky
+    // The helmet, a hand away: held at 1.5 m.
+    CHECK(Near(moved(0.7f, 0), 21.333f, 1e-2f) && Near(moved(0.7f, 1), -21.333f, 1e-2f));
+    // Not the head's picture (a menu), or no known distance: not these eyes.
+    f.tracked = false;
+    CHECK(!RealEyes(f, &s));
+    f.tracked = true;
+    f.depth_near = 0.0f;
+    CHECK(!RealEyes(f, &s));
+}
+
 void Parallax() {
     g_name = "parallax";
     DS::HoloFollow f;
@@ -160,6 +191,7 @@ int main() {
     Shifts();
     Eyes();
     Pushes();
+    Real();
     Parallax();
     std::printf("%s\n", g_failed ? "FAILED" : "all passed");
     return g_failed ? 1 : 0;

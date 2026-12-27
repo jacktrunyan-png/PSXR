@@ -68,6 +68,8 @@ private:
     /// Z-Buffer 3D eased in and out over this many core frames (the core's thread).
     static constexpr int kZBufferEaseFrames = 10;
     float zbuffer_ease = 0.0f; ///< 0..1, the core's thread
+    bool real_eyes = false;    ///< the last depth's distances are known (RealEyes), the core's thread
+    ZBufferSettings real_settings; ///< with it: for a frame that comes without its depth too
     bool zbuffer_was_on = false, zbuffer_ease_out_logged = false; ///< the log lines, the core's thread
     Post::PostProcess post; ///< PSXR shaders: the core's thread
     Post::SuperResPass super_res; ///< PSXR super resolution: the core's thread, before `post`

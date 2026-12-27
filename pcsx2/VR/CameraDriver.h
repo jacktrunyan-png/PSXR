@@ -45,6 +45,7 @@ namespace VR::CameraDriver
 		float fov_tan_v = 0;  ///< tan of half the vertical field of view (0: the profile has no lens)
 		float fov_tan_h = 0;  ///< the same, horizontal
 		float units_per_metre = 0; ///< the game's world scale (0: not measured)
+		float depth_near = 0; ///< metres at the depth buffer's nearest value (0: not measured)
 		/// directLook: the game's camera took this turn of the head about the vertical and up or down (radians, left is
 		/// more, after the profile's limits) and never its tilt. The picture is level, whatever the head was.
 		bool turned = false;

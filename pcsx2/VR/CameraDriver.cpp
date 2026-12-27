@@ -1058,6 +1058,7 @@ namespace VR::CameraDriver
 			{
 				take.serial = visit.head.serial;
 				take.units_per_metre = cam.lens->units_per_metre;
+				take.depth_near = cam.lens->depth_near;
 				take.turned = true;
 				take.yaw_rad = visit.head.yaw_rad;
 				take.pitch_rad = visit.head.pitch_rad;

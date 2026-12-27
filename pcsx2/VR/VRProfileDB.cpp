@@ -588,6 +588,9 @@ namespace
 		readOptionalFloat(serial, n, "unitsPerMetre", "camera.lens unitsPerMetre", lens.units_per_metre);
 		if (!(lens.units_per_metre >= 0.0f && lens.units_per_metre < 100000.0f))
 			lens.units_per_metre = 0.0f;
+		readOptionalFloat(serial, n, "depthNear", "camera.lens depthNear", lens.depth_near);
+		if (!(lens.depth_near >= 0.0f && lens.depth_near < 10.0f))
+			lens.depth_near = 0.0f;
 		if (n.has_child("model"))
 		{
 			address("readback", lens.invtan_address);

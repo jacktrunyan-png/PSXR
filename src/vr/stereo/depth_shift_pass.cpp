@@ -82,6 +82,32 @@ bool ShowShift() {
 
 } // namespace
 
+bool RealEyes(const CoreFrame& frame, ZBufferSettings* s) {
+    if (!frame.tracked || !frame.view_valid || frame.stereo || !(frame.depth_near > 0.0f) ||
+        !(frame.depth_near < kNearestMetres) || !frame.depth_reversed || frame.depth_linear) {
+        return false;
+    }
+    const auto& l = frame.view[0];
+    const auto& r = frame.view[1];
+    const float across = l.fov_tan[0] + l.fov_tan[1]; // the picture's width a metre away
+    if (!(across > 0.1f)) {
+        return false;
+    }
+    float d2 = 0.0f;
+    for (int i = 0; i < 3; i++) {
+        d2 += (r.position[i] - l.position[i]) * (r.position[i] - l.position[i]);
+    }
+    float half = 0.5f * std::sqrt(d2);
+    if (!(half > 0.02f && half < 0.05f)) {
+        half = 0.032f;
+    }
+    *s = {};
+    s->on = true;
+    s->eye_shift = half / (kNearestMetres * across);
+    s->convergence_depth = frame.depth_near / kNearestMetres;
+    return true;
+}
+
 DepthShiftPush DepthShiftPushFor(const PixelRect& rect, bool reversed, bool linear,
                                  bool clear_is_layer, const ZBufferSettings& s, int eye, float holo,
                                  float max_shift) {
@@ -104,6 +130,11 @@ DepthShiftPush DepthShiftPushFor(const PixelRect& rect, bool reversed, bool line
         shift_px *= k;
         conv_px *= k;
     }
+    const bool real = s.eye_shift > 0.0f;
+    if (real) { // the far stays, and what is nearest moves the whole shift the other way
+        shift_px = strength * s.eye_shift * w;
+        conv_px = -shift_px;
+    }
     const float clear = reversed ? 0.0f : 1.0f;
     // The console's pixel at this size (Azahar's max(src) / 400 for the 3DS's 400 pixels): PS1, PS2
     // and PSP pictures are 224 to 480 lines at 1x; PSP's 272 is the reference.
@@ -118,8 +149,8 @@ DepthShiftPush DepthShiftPushFor(const PixelRect& rect, bool reversed, bool line
     p.conv[1] = y0 + 0.35f * h;
     p.conv[2] = x0 + 0.65f * w;
     p.conv[3] = y0 + 0.65f * h;
-    p.extra[0] = DS::kSkyBand;
-    p.extra[1] = DS::kNearLimit;
+    p.extra[0] = real ? 1e-6f : DS::kSkyBand;
+    p.extra[1] = real ? 0.0f : DS::kNearLimit;
     p.extra[2] = ShowShift() ? 1.0f : 0.0f;
     p.extra[3] = std::max(s.convergence_depth, 0.0f); // 0: the map pass works the convergence out
     p.layer[1] = clear_is_layer ? 1.0f : 0.0f;
@@ -144,14 +175,14 @@ DepthShiftPush DepthShiftPushFor(const PixelRect& rect, bool reversed, bool line
     p.map[3] = 1.0f;
     const float side = DS::EyeFactor(right, s.dominant);
     // Window Parallax: the head's sideways move moves both eyes (half eye distances).
-    const float holo_eye = s.parallax ? std::clamp(holo, -1.0f, 1.0f) : 0.0f;
+    const float holo_eye = s.parallax && !real ? std::clamp(holo, -1.0f, 1.0f) : 0.0f;
     p.shift[0] = (side + holo_eye) * shift_px;
     p.shift[1] = 0.0f;
     p.shift[2] = x0 + 0.5f;
     p.shift[3] = x1 - 0.5f;
     // HUD Depth: the layers' shift for this eye, in the picture's pixels.
     const float hud_ndc = DS::HudDepthShiftNdc(s.hud_depth, true);
-    p.layer[2] = strength * side * hud_ndc * 0.5f * w;
+    p.layer[2] = real ? 0.0f : strength * side * hud_ndc * 0.5f * w;
     // Convergence: the whole eye's picture moves (the right eye's right for a positive value).
     p.more[3] = side * conv_px;
     return p;

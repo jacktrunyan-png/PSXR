@@ -47,7 +47,19 @@ struct ZBufferSettings {
     /// Not a setting: Eye-Tracked Convergence's depth at the screen (eye_convergence.h), in the
     /// shift map's terms; 0: the map works out the middle of the picture's (every frame without it).
     float convergence_depth = 0.0f;
+    /// Not a setting: Immersive, the game's own distances (RealEyes): how far each eye's picture moves
+    /// a point at `convergence_depth`, a share of the picture's width. That is the nearest anything is
+    /// shown, the far stays where it is, and the rows above don't apply. 0: off.
+    float eye_shift = 0.0f;
 };
+
+/// How near anything in Immersive's pictures made from depth is shown, metres: a helmet's or a HUD's
+/// own distance, a hand from the eyes, would be seen double.
+inline constexpr float kNearestMetres = 1.5f;
+
+/// The settings that make a tracked mono frame's eyes at the game's own distances: its depth is
+/// even in 1 / distance, 1 at `depth_near` metres. False: not such a frame.
+bool RealEyes(const CoreFrame& frame, ZBufferSettings* s);
 
 /// One eye's push constants as the passes take them (depth_shift_info.glsl), worked out on the CPU
 /// so the unit tests can check them.

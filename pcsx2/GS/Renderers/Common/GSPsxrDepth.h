@@ -47,7 +47,13 @@ namespace GSPsxrDepth
 {
 	/// psxr_depth = enabled (the libretro core's option thread writes, the GS thread reads).
 	inline std::atomic<bool> s_enabled{false};
-	inline bool Enabled() { return s_enabled.load(std::memory_order_relaxed); }
+	/// Immersive, a game whose profile says how far away its nearest depth is (`depthNear`): that distance in metres
+	/// while the frames are the head's, else 0. The host then draws each eye's picture from the depth, at the game's
+	/// own distances. Its HUD has a depth of its own (NFL 2K5's is depth tested), so no rectangles for it.
+	/// Written by PSXRImmersive.
+	inline std::atomic<float> s_near{0.0f};
+	inline bool RealScale() { return s_near.load(std::memory_order_relaxed) > 0.0f; }
+	inline bool Enabled() { return s_enabled.load(std::memory_order_relaxed) || RealScale(); }
 
 	/// A kept copy older than this many vsyncs is not shown (FMVs, 2D screens).
 	static constexpr u32 kMaxAge = 6;

@@ -142,6 +142,7 @@ namespace PsxrFrameCalls
 			depth.version = 1;
 			depth.image = &depth_image;
 			depth.flags = RETRO_PSXR_DEPTH_REVERSED;
+			depth.near_z = GSPsxrDepth::s_near.load(std::memory_order_relaxed); // metres; 0: unknown
 			if (!env(RETRO_ENVIRONMENT_PSXR_SET_DEPTH_IMAGE, &depth))
 				s_depth_refused = true;
 		}

@@ -488,7 +488,7 @@ void GSRendererHW::PsxrDepthNoteDraw(GSTextureCache::Target* rt, GSTextureCache:
 	// HUD only over a target's 3D: a 2D backdrop drawn before it is not.
 	if (scene)
 		t->z_draws++;
-	else if (t->z_draws > 0 && t->hud.size() < GSPsxrDepth::kMaxHudRects)
+	else if (t->z_draws > 0 && t->hud.size() < GSPsxrDepth::kMaxHudRects && !GSPsxrDepth::RealScale())
 		t->hud.push_back(m_r);
 
 	// HUD drawn after the clear, before the target's next 3D, is the kept frame's (Budokai
@@ -499,7 +499,7 @@ void GSRendererHW::PsxrDepthNoteDraw(GSTextureCache::Target* rt, GSTextureCache:
 			continue;
 		if (scene)
 			k.open = false;
-		else if (k.hud.size() < GSPsxrDepth::kMaxHudRects)
+		else if (k.hud.size() < GSPsxrDepth::kMaxHudRects && !GSPsxrDepth::RealScale())
 			k.hud.push_back(m_r);
 	}
 }
