@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "VR/MirrorPlace.h"
 #include "common/MemoryInterface.h"
 #include "common/Pcsx2Types.h"
 
@@ -90,6 +91,9 @@ namespace VR::CameraDriver
 	u32 GsTag();
 	/// PSXR, any thread: the take `back` takes before the one tagged `tag`. False: not kept any more, or none.
 	bool TakeBefore(u32 tag, u32 back, Take* out);
+	/// PSXR, the GS thread: where the rear view mirror hangs in the car, and the turn of the head the picture being drawn
+	/// has. False: the game's camera is its own now, or the profile has no mirror.
+	bool MirrorNow(MirrorShape* shape, Take* turn);
 
 	/// A save state was loaded: everything the driver remembered about guest memory is stale.
 	void OnStateLoaded();

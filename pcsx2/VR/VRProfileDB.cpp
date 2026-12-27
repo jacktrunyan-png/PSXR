@@ -993,6 +993,32 @@ namespace
 			follow.counter_address = counter.value();
 			follow.frame_age = age.value();
 			follow.hud_all = f.has_child("hudAll") && nodeVal(f["hudAll"]) == "true";
+			if (f.has_child("mirror"))
+			{
+				const ryml::ConstNodeRef m = f["mirror"];
+				const auto number = [](const ryml::ConstNodeRef& n) { return StringUtil::FromChars<float>(nodeVal(n)); };
+				const std::optional<u32> tex = m.is_map() && m.has_child("texture") ? parseAddress(nodeVal(m["texture"])) : std::nullopt;
+				const std::optional<u32> back = m.is_map() && m.has_child("takesBack") ? StringUtil::FromChars<u32>(nodeVal(m["takesBack"])) : std::nullopt;
+				const std::optional<float> turn = m.is_map() && m.has_child("turn") ? number(m["turn"]) : std::nullopt;
+				bool good = tex.has_value() && tex.value() < 0x4000 && back.has_value() && back.value() <= CameraDirectLook::kMaxFrameAge &&
+				            turn.has_value() && m.has_child("centre") && m["centre"].is_seq() && m["centre"].num_children() == 3 &&
+				            m.has_child("size") && m["size"].is_seq() && m["size"].num_children() == 2;
+				float at[5] = {};
+				for (size_t i = 0; good && i < 5; i++)
+				{
+					const std::optional<float> v = number(i < 3 ? m["centre"][i] : m["size"][i - 3]);
+					good = v.has_value();
+					at[i] = v.value_or(0.0f);
+				}
+				if (good)
+				{
+					follow.mirror_texture = tex.value();
+					follow.mirror = {{at[0], at[1], at[2]}, at[3], at[4], turn.value()};
+					follow.mirror_takes_back = back.value();
+				}
+				else // the mirror stays where the game puts it
+					Console.WarningFmt("(VR) ProfileDB: Serial '{}': follow's mirror could not be read; leaving it out.", serial);
+			}
 			cam.follow = std::move(follow);
 		}
 

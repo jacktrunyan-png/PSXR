@@ -5,6 +5,7 @@
 #ifdef ENABLE_VULKAN
 #include "GS/Renderers/Vulkan/GSFoveationVK.h" // PSXR foveation
 #include "GS/Renderers/Common/GSPsxrEyes.h" // PSXR Immersive
+#include "VR/CameraDriver.h" // PSXR: where the head was for the picture (HangMirror)
 #endif
 #include "GS/Renderers/HW/GSHwHack.h"
 #include "GS/Renderers/HW/GSDepthCoverage.h"
@@ -4701,6 +4702,10 @@ void GSRendererHW::Draw()
 		WidenStereoPieceCopy();
 	if ((m_hud_scale.x != 1.0f || m_hud_scale.y != 1.0f) && GSPsxrEyes::Active())
 		MoveViewCopy();
+	m_mirror_draw = false;
+	if (const u32 mirror = GSPsxrEyes::s_mirror_texture.load(std::memory_order_relaxed);
+		mirror != 0 && PRIM->TME && context->TEX0.TBP0 == mirror && !HangMirror()) [[unlikely]]
+		return;
 
 	if (IsBadFrame())
 	{
@@ -14114,7 +14119,7 @@ __ri void GSRendererHW::DrawPrims(GSTextureCache::Target* rt, GSTextureCache::Ta
 		                      !(m_r.width() * 10 >= hud_screen.width() * 9 && m_r.height() * 2 >= hud_screen.height());
 		// hudAll: NASCAR Thunder 2004 draws boxes of different q together, and its lettering a little tilted.
 		const bool hud_all = m_hud_rule == GSPsxrEyes::kHudAll && m_cached_ctx.FRAME.Block() == m_world_fbp && !m_cached_ctx.DepthRead();
-		const bool hud_flat = (hud_piece || hud_all) && hud_moves && !psxr_eyes && !stays(m_r);
+		const bool hud_flat = (hud_piece || hud_all) && hud_moves && !psxr_eyes && !m_mirror_draw && !stays(m_r);
 		if (hud_moves && !psxr_eyes && m_hud_log == 1) [[unlikely]]
 			Console.WriteLnFmt("(VR)   {} hud {} model {} blend {}{}{}{}, one picture", s_n, hud_flat, hud_model,
 				static_cast<u32>(hud_blend.A), static_cast<u32>(hud_blend.B), static_cast<u32>(hud_blend.C), static_cast<u32>(hud_blend.D));
@@ -14708,6 +14713,66 @@ void GSRendererHW::MoveViewCopy()
 		m->p.x = x;
 		m->p.y = y;
 	}
+}
+
+bool GSRendererHW::HangMirror()
+{
+	const GSDrawingContext* context = m_context;
+	const GSVector4i view = GetWorldView();
+	if (!GSPsxrEyes::Active() || GSConfig.GetStereoRenderMode() != GSStereoMode::Off || m_vt.m_primclass != GS_SPRITE_CLASS ||
+		m_index->tail != 2 || PRIM->FST || context->FRAME.Block() != m_world_fbp || view.rempty())
+		return true;
+	VR::MirrorShape shape;
+	VR::CameraDriver::Take turn;
+	std::array<VR::MirrorCorner, 4> at;
+	if (!VR::CameraDriver::MirrorNow(&shape, &turn))
+		return true;
+	if (!VR::PlaceMirror(shape, turn.yaw_rad, turn.pitch_rad, turn.fov_tan_h, turn.fov_tan_v, at))
+		return false;
+
+	const GSVertex a = m_vertex->buff[m_index->buff[0]], b = m_vertex->buff[m_index->buff[1]];
+	const bool across = a.XYZ.X <= b.XYZ.X, down = a.XYZ.Y <= b.XYZ.Y;
+	const float s[2] = {(across ? a : b).ST.S, (across ? b : a).ST.S}, t[2] = {(down ? a : b).ST.T, (down ? b : a).ST.T};
+	const float q = b.RGBAQ.Q; // a sprite's second vertex has it for both
+	const GSVector2 half(static_cast<float>(view.width()) * 0.5f, static_cast<float>(view.height()) * 0.5f);
+	GSVector4 low(1e9f), high(-1e9f);
+	for (u32 i = 0; i < 4; i++)
+	{
+		const float x = static_cast<float>(view.x) + half.x * (1.0f + at[i].x), y = static_cast<float>(view.y) + half.y * (1.0f + at[i].y);
+		const float to_x = x * 16.0f + static_cast<float>(static_cast<int>(context->XYOFFSET.OFX));
+		const float to_y = y * 16.0f + static_cast<float>(static_cast<int>(context->XYOFFSET.OFY));
+		if (!(to_x >= 0.0f && to_x <= 65535.0f && to_y >= 0.0f && to_y <= 65535.0f))
+			return false;
+		GSVertex v = b;
+		const float near_by = at[0].ahead / at[i].ahead; // the picture lies on a slant: S, T and Q go with 1 / distance
+		v.XYZ.X = static_cast<u16>(to_x);
+		v.XYZ.Y = static_cast<u16>(to_y);
+		v.ST.S = s[i & 1] * near_by;
+		v.ST.T = t[i >> 1] * near_by;
+		v.RGBAQ.Q = q * near_by;
+		m_vertex->buff[i] = v;
+		low = low.min(GSVector4(x, y, 0.0f, v.RGBAQ.Q));
+		high = high.max(GSVector4(x, y, 0.0f, v.RGBAQ.Q));
+	}
+	constexpr u16 kTriangles[6] = {0, 1, 2, 1, 2, 3};
+	std::copy_n(kTriangles, 6, m_index->buff);
+	m_vertex->head = m_vertex->tail = m_vertex->next = 4;
+	m_index->tail = 6;
+
+	m_vt.m_primclass = GS_TRIANGLE_CLASS;
+	m_vt.m_min.p.x = low.x;
+	m_vt.m_min.p.y = low.y;
+	m_vt.m_max.p.x = high.x;
+	m_vt.m_max.p.y = high.y;
+	m_vt.m_min.t.z = low.w;
+	m_vt.m_max.t.z = high.w;
+	m_vt.m_min.c = m_vt.m_max.c; // the second vertex's, for all of it
+	m_vt.m_eq.q = low.w == high.w;
+	m_vt.m_filter.mmag = m_vt.m_filter.mmin = m_vt.m_filter.linear = m_vt.m_filter.opt_linear = 1;
+	m_drawlist.clear();
+	m_prim_overlap = PRIM_OVERLAP_NO;
+	m_mirror_draw = true;
+	return true;
 }
 
 void GSRendererHW::ScaleHudDraw(const GSVector4i& view, float rtscale)

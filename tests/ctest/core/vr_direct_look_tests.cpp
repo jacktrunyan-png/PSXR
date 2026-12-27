@@ -301,6 +301,8 @@ TEST_F(DirectLookProfile, NascarFollowsInTheCockpitOnly)
 	EXPECT_EQ(cam.follow->counter_address, 0x000F1240u);
 	EXPECT_EQ(cam.follow->frame_age, 6u);
 	EXPECT_TRUE(cam.follow->hud_all);
+	EXPECT_EQ(cam.follow->mirror_texture, 0x2BC0u);
+	EXPECT_GT(cam.follow->mirror.width, cam.follow->mirror.height);
 	ASSERT_EQ(cam.follow->when.size(), 2u);
 	EXPECT_TRUE(cam.follow->when[0].is_chain);
 	EXPECT_EQ(cam.follow->when[0].pointer_addr, 0x0040011Cu);
@@ -320,6 +322,31 @@ TEST_F(DirectLookProfile, NascarFollowsInTheCockpitOnly)
 	ASSERT_TRUE(cam.lens.has_value());
 	EXPECT_NEAR(cam.lens->aspect, 0.75f, 1e-6f);
 	EXPECT_EQ(LensConstant(cam.lens_lever.value(), 0.1f), 40.0f);
+}
+
+// ---- The rear view mirror hangs in the car (MirrorPlace.h). ----
+
+TEST(MirrorPlace, StaysInTheCarAsTheHeadTurns)
+{
+	const VR::MirrorShape m{{0.0f, 1.0f, 4.0f}, 2.0f, 0.5f, 0.0f};
+	std::array<VR::MirrorCorner, 4> c;
+	ASSERT_TRUE(VR::PlaceMirror(m, 0.0f, 0.0f, 1.0f, 1.0f, c));
+	EXPECT_NEAR(c[0].x, -0.25f, 1e-5f); // top left, up is less
+	EXPECT_NEAR(c[0].y, -0.3125f, 1e-5f);
+	EXPECT_NEAR(c[3].x, 0.25f, 1e-5f);
+	EXPECT_NEAR(c[3].y, -0.1875f, 1e-5f);
+	// The head to the left: the mirror goes right. Up: it goes down.
+	ASSERT_TRUE(VR::PlaceMirror(m, 20.0f * kDeg, 0.0f, 1.0f, 1.0f, c));
+	EXPECT_NEAR((c[0].x + c[1].x) * 0.5f, std::tan(20.0f * kDeg), 0.04f);
+	ASSERT_TRUE(VR::PlaceMirror(m, 0.0f, 20.0f * kDeg, 1.0f, 1.0f, c));
+	EXPECT_GT(c[0].y, 0.0f);
+	// Beside and behind the head there is none.
+	EXPECT_FALSE(VR::PlaceMirror(m, 75.0f * kDeg, 0.0f, 1.0f, 1.0f, c));
+	EXPECT_FALSE(VR::PlaceMirror(m, 180.0f * kDeg, 0.0f, 1.0f, 1.0f, c));
+	// Turned, its right end is nearer.
+	const VR::MirrorShape turned{{0.0f, 1.0f, 4.0f}, 2.0f, 0.5f, 20.0f};
+	ASSERT_TRUE(VR::PlaceMirror(turned, 0.0f, 0.0f, 1.0f, 1.0f, c));
+	EXPECT_LT(c[1].ahead, c[0].ahead);
 }
 
 TEST(Vu1Patch, IsWrittenOnlyBesideTheProgramsItBelongsTo)

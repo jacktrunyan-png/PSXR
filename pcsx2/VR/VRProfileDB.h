@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "VR/MirrorPlace.h"
 #include "common/Pcsx2Types.h"
 
 #include <limits>
@@ -244,6 +245,12 @@ namespace VR::ProfileDB
 		/// `hudAll: true`: HUD Spacing moves everything drawn over the world while the head turns the camera, and nothing
 		/// while it doesn't.
 		bool hud_all = false;
+		/// `mirror: { texture, centre, size, turn, takesBack }`: the sprite that pastes the rear view mirror, by the block
+		/// its picture is in (0: none), is put in the car (MirrorPlace.h). `takesBack`: vsyncs from the turn its picture
+		/// was drawn with to the GS drawing it.
+		u32 mirror_texture = 0;
+		MirrorShape mirror;
+		u32 mirror_takes_back = 0;
 	};
 
 	struct CameraCodeHook

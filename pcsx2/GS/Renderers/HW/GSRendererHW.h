@@ -270,6 +270,10 @@ private:
 	/// A window that puts the picture behind it back first, from a copy of the whole view (DQ8's): that box goes with the
 	/// window and shows the picture where it is now, or it would wipe what else of the HUD moved to its old place.
 	void MoveViewCopy();
+	/// The rear view mirror's sprite (GSPsxrEyes::s_mirror_texture) becomes the mirror hanging in the car. False: it is
+	/// out of the view, and there is nothing to draw.
+	bool HangMirror();
+	bool m_mirror_draw = false; ///< this draw is that mirror: HUD Spacing leaves it
 	u32 m_view_copy_fbp = ~0u;
 	/// Whether the draw is a fade, a backdrop, a video or a border rather than a piece of the HUD: it covers most of the
 	/// view, or one of its primitives goes from edge to edge.

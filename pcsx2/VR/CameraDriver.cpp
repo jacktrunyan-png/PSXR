@@ -846,6 +846,8 @@ namespace VR::CameraDriver
 		u32 s_take_count = 0;           // ids handed out (under s_takes_mutex)
 		std::atomic<u32> s_frame_tag{0}; // the latest take's id
 		std::atomic<u32> s_gs_tag{0};
+		MirrorShape s_mirror;           // (under s_takes_mutex) camera.follow's mirror
+		u32 s_mirror_takes_back = 0;    // (the same)
 		u32 s_written_serial = 0;       // the head written at the last vsync (0: none, the driver was off)
 
 		float ReadGuestFloat(u32 address)
@@ -1003,6 +1005,7 @@ namespace VR::CameraDriver
 		void EndFollow(const char* why)
 		{
 			GSPsxrEyes::s_hud_rule.store(GSPsxrEyes::kHudUsual, std::memory_order_relaxed);
+			GSPsxrEyes::s_mirror_texture.store(0, std::memory_order_relaxed);
 			if (s_follow_live)
 			{
 				Console.WriteLnFmt("(VR) follow: the camera is the game's again ({}).", why);
@@ -1047,6 +1050,13 @@ namespace VR::CameraDriver
 					Console.WriteLn("(VR) follow: the camera is the game's again.");
 			}
 			StoreTake(live ? s_follow_take : Take{});
+			if (cam.follow->mirror_texture)
+			{
+				std::lock_guard lock(s_takes_mutex);
+				s_mirror = cam.follow->mirror;
+				s_mirror_takes_back = cam.follow->mirror_takes_back;
+			}
+			GSPsxrEyes::s_mirror_texture.store(live ? cam.follow->mirror_texture : 0, std::memory_order_release);
 			GSPsxrEyes::s_hud_rule.store(!cam.follow->hud_all ? GSPsxrEyes::kHudUsual : live ? GSPsxrEyes::kHudAll : GSPsxrEyes::kHudNone,
 				std::memory_order_relaxed);
 			HoldLens(cam, pose);
@@ -1479,6 +1489,17 @@ namespace VR::CameraDriver
 			return false;
 		*out = t;
 		return true;
+	}
+
+	bool MirrorNow(MirrorShape* shape, Take* turn)
+	{
+		u32 back;
+		{
+			std::lock_guard lock(s_takes_mutex);
+			*shape = s_mirror;
+			back = s_mirror_takes_back;
+		}
+		return TakeBefore(GsTag(), back, turn) && turn->serial && turn->turned;
 	}
 
 	void OnStateLoaded()
