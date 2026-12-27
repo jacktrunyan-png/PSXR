@@ -46,8 +46,19 @@ bool FramePasses::ZBufferOn() {
     return zbuffer.on;
 }
 
-CoreFrame FramePasses::MakeEyes(const CoreFrame& core_frame, float holo, float max_shift,
+static bool SameRect(const PixelRect& a, const PixelRect& b) {
+    return a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height;
+}
+
+CoreFrame FramePasses::MakeEyes(const CoreFrame& frame_in, float holo, float max_shift,
                                 float convergence_depth) {
+    // A tracked frame of one picture comes as two views of the same rectangle: with a depth of
+    // known distances it is one picture to make the eyes from. Else it goes on as it came.
+    CoreFrame core_frame = frame_in;
+    if (core_frame.tracked && core_frame.stereo && !core_frame.right.HasPicture() &&
+        SameRect(core_frame.eye_rect[0], core_frame.eye_rect[1])) {
+        core_frame.stereo = false;
+    }
     // host3d: Z-Buffer 3D makes both eyes of a mono picture from its depth; the frame goes on as
     // a stereo one of the pass's image.
     ZBufferSettings zb;
@@ -65,6 +76,10 @@ CoreFrame FramePasses::MakeEyes(const CoreFrame& core_frame, float holo, float m
         }
     }
     const bool real = real_eyes && core_frame.tracked && !core_frame.stereo;
+    if (real != real_logged) {
+        real_logged = real;
+        VR_LOG_INFO("Immersive: %s", real ? "each eye's picture from the game's depth" : "no eyes from depth");
+    }
     if (real) {
         zb = real_settings;
     }
@@ -98,7 +113,7 @@ CoreFrame FramePasses::MakeEyes(const CoreFrame& core_frame, float holo, float m
     const bool made = can_shift && zbuffer_ease > 0.0f &&
                       depth_pass.Make(core_frame, zb, holo, max_shift, &shifted);
     if (!made) {
-        return core_frame;
+        return frame_in;
     }
     // The eyes are the picture's own size: the console's grid stays (the Shader pass reads it).
     shifted.color.scale = core_frame.color.scale;

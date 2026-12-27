@@ -69,6 +69,7 @@ private:
     static constexpr int kZBufferEaseFrames = 10;
     float zbuffer_ease = 0.0f; ///< 0..1, the core's thread
     bool real_eyes = false;    ///< the last depth's distances are known (RealEyes), the core's thread
+    bool real_logged = false;
     ZBufferSettings real_settings; ///< with it: for a frame that comes without its depth too
     bool zbuffer_was_on = false, zbuffer_ease_out_logged = false; ///< the log lines, the core's thread
     Post::PostProcess post; ///< PSXR shaders: the core's thread
