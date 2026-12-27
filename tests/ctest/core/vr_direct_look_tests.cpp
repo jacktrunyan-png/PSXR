@@ -313,10 +313,12 @@ TEST_F(DirectLookProfile, NascarFollowsInTheCockpitOnly)
 	EXPECT_EQ(cam.vu1[0].code.micro, 0x3738u);
 	EXPECT_EQ(cam.vu1[0].match.size(), 12u);
 	EXPECT_EQ(cam.vu1[1].code.micro, 0x3C10u);
-	// 55 degrees up and down is 85.57 across; a wider view than was measured stays at the widest.
+	// 55 degrees up and down is 69.53 across in a 4:3 picture; a wider view than was measured stays at the widest.
 	ASSERT_TRUE(cam.lens_lever.has_value());
-	EXPECT_NEAR(LensConstant(cam.lens_lever.value(), std::tan(85.57f * 0.5f * kDeg)), 55.0f, 0.1f);
-	EXPECT_EQ(LensConstant(cam.lens_lever.value(), 5.0f), 75.0f);
+	EXPECT_NEAR(LensConstant(cam.lens_lever.value(), std::tan(69.53f * 0.5f * kDeg)), 55.0f, 0.1f);
+	EXPECT_EQ(LensConstant(cam.lens_lever.value(), 5.0f), 80.0f);
+	ASSERT_TRUE(cam.lens.has_value());
+	EXPECT_NEAR(cam.lens->aspect, 0.75f, 1e-6f);
 	EXPECT_EQ(LensConstant(cam.lens_lever.value(), 0.1f), 40.0f);
 }
 

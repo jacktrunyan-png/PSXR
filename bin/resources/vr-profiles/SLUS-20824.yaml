@@ -959,8 +959,9 @@ SLUS-20824:
       counter: 0x000F1240
       frameAge: 6
       hudAll: true
-    # The field of view up and down in degrees, and the picture's height over its width.
-    lens: { fovAddress: 0x0037F530, aspect: 0.56246 }
+    # The field of view up and down in degrees, and the picture's height over its width: 3 to 4, measured from what a
+    # 12 degree turn does to the cockpit (tan 0.787 across at 0.591 up). PenguinScreen2's figures are a 16:9 picture's.
+    lens: { fovAddress: 0x0037F530, aspect: 0.75 }
   fov:
     default: game
     levers:
@@ -969,7 +970,7 @@ SLUS-20824:
         encoding: f32
         calibration:
           model: angle
-          pairs: [[40.0, 65.81], [55.0, 85.57], [75.0, 107.51]]
+          pairs: [[40.0, 51.77], [55.0, 69.53], [75.0, 91.31], [80.0, 96.42]]
     scenes:
       - label: cockpit
         lever: cockpit-vfov
