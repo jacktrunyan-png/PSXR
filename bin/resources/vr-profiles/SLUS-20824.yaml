@@ -957,7 +957,7 @@ SLUS-20824:
         - { pointer: 0x0040011C, offset: 0x9C, equals: 3, width: 4 }
         - { address: 0x003770AC, equals: 0, width: 4 }
       counter: 0x000F1240
-      frameAge: 4
+      frameAge: 5 # to the first of the vsyncs that show the picture
     # The field of view up and down in degrees, and the picture's height over its width.
     lens: { fovAddress: 0x0037F530, aspect: 0.56246 }
   fov:

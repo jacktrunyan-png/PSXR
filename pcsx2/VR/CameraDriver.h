@@ -51,6 +51,8 @@ namespace VR::CameraDriver
 		bool turned = false;
 		float yaw_rad = 0;
 		float pitch_rad = 0; ///< up positive; 0 where the profile carries yaw alone
+		/// follow: vsyncs since the picture the display shows at this one was first shown (0: it is new).
+		u32 held = 0;
 	};
 
 	/// PSXR: what the driver knows about the running game, for the core's read-back and log.

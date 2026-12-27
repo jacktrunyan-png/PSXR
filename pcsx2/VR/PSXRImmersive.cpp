@@ -372,8 +372,8 @@ namespace PSXRImmersive
 		}
 		static const bool log = std::getenv("PSXR_IMMERSIVE_LOG") != nullptr;
 		if (log)
-			Console.WriteLnFmt("(VR) shown: head now {}, vsync take {}, shows take {} (head {}), lens tan {:.4f} x {:.4f}",
-				s_serial, take, h ? t.id : 0, h ? t.serial : 0, h ? t.fov_tan_h : 0.0f, h ? t.fov_tan_v : 0.0f);
+			Console.WriteLnFmt("(VR) shown: head now {}, vsync take {}, shows take {} (head {}, yaw {:.1f}), lens tan {:.4f} x {:.4f}",
+				s_serial, take, h ? t.id : 0, h ? t.serial : 0, h ? t.yaw_rad * 57.29578f : 0.0f, h ? t.fov_tan_h : 0.0f, h ? t.fov_tan_v : 0.0f);
 		if (!h)
 		{
 			// Not kept any more (or none yet): the frontend uses the latest frame state it handed out.
