@@ -13828,9 +13828,13 @@ __ri void GSRendererHW::DrawPrims(GSTextureCache::Target* rt, GSTextureCache::Ta
 	                       !m_world_view.rempty() && m_cached_ctx.FRAME.Block() == m_world_fbp && !CoversView(m_world_view);
 	// In one picture for both eyes: a gauge built of flat layers close in front of the camera, with a depth test
 	// (NFL 2K5's kick meter: q alike all over it, z 0xE65E50 and up). Its helmet is drawn so too, but across the view.
-	const bool hud_near = psxr_head && !psxr_eyes && m_vt.m_primclass == GS_TRIANGLE_CLASS && PRIM->TME && !PRIM->FST &&
-	                      m_vt.m_eq.q && m_vt.m_min.p.z >= static_cast<float>(0x800000) && !m_channel_shuffle && !m_texture_shuffle &&
-	                      !(tex && tex->m_from_target) && m_r.width() * 10 < world_view.width() * 9;
+	// With a picture for each eye, only where the profile says what of the HUD stays (hudStay): the helmet then stands
+	// where the HUD does too. At its own distance, a hand from the eyes, it would be seen double.
+	const bool look_eyes = psxr_eyes && GSPsxrEyes::s_hud_stay.load(std::memory_order_relaxed) != 0;
+	const bool near_layer = psxr_head && (!psxr_eyes || look_eyes) && m_vt.m_primclass == GS_TRIANGLE_CLASS && PRIM->TME && !PRIM->FST &&
+	                        m_vt.m_eq.q && m_vt.m_min.p.z >= static_cast<float>(0x800000) && !m_channel_shuffle && !m_texture_shuffle &&
+	                        !(tex && tex->m_from_target);
+	const bool hud_near = near_layer && m_r.width() * 10 < world_view.width() * 9;
 	const bool hud_moves = psxr_head && (m_hud_scale.x != 1.0f || m_hud_scale.y != 1.0f) && !world_view.rempty() &&
 	                       (m_vt.m_eq.z || hud_model || hud_near) && !CoversView(world_view);
 	if (m_hud_log == 1) [[unlikely]]
@@ -13949,10 +13953,11 @@ __ri void GSRendererHW::DrawPrims(GSTextureCache::Target* rt, GSTextureCache::Ta
 			return stay != 0 && within(r.x, r.z, world_view.x, world_view.width(), stay & 0xff, (stay >> 16) & 0xff) &&
 			       within(r.y, r.w, world_view.y, world_view.height(), (stay >> 8) & 0xff, stay >> 24);
 		};
-		const bool hud_flat = hud_moves && !psxr_eyes && !hud_model && m_cached_ctx.FRAME.Block() == m_world_fbp && !stays(m_r) &&
+		const bool hud_piece = !hud_model && m_cached_ctx.FRAME.Block() == m_world_fbp &&
 		                      (hud_near || (m_vt.m_eq.z && (PRIM->FST || m_vt.m_eq.q || !PRIM->TME) && !m_cached_ctx.DepthRead())) &&
 		                      (PRIM->TME || PRIM->ABE) && (!hud_light || m_cached_ctx.DepthRead()) &&
 		                      !(m_r.width() * 10 >= hud_screen.width() * 9 && m_r.height() * 2 >= hud_screen.height());
+		const bool hud_flat = hud_piece && hud_moves && !psxr_eyes && !stays(m_r);
 		if (hud_moves && !psxr_eyes && m_hud_log == 1) [[unlikely]]
 			Console.WriteLnFmt("(VR)   {} hud {} model {} blend {}{}{}{}, one picture", s_n, hud_flat, hud_model,
 				static_cast<u32>(hud_blend.A), static_cast<u32>(hud_blend.B), static_cast<u32>(hud_blend.C), static_cast<u32>(hud_blend.D));
@@ -14256,8 +14261,11 @@ __ri void GSRendererHW::DrawPrims(GSTextureCache::Target* rt, GSTextureCache::Ta
 				}
 				if (psxr_eyes)
 				{
-					const bool hud = m_conf.cb_vs.stereo_depth.w > 0.5f || (flat && !ui_detect) || hud_model;
-					if (hud && hud_moves)
+					// look_eyes: the same pieces as in one picture for both eyes, and the helmet. What else is flat (the
+					// crowd's sheet, the sky, the sun's flare) is far away.
+					const bool hud = look_eyes ? hud_piece || (near_layer && m_cached_ctx.FRAME.Block() == m_world_fbp) :
+					                             m_conf.cb_vs.stereo_depth.w > 0.5f || (flat && !ui_detect) || hud_model;
+					if (hud && hud_moves && !(look_eyes && (!hud_piece || stays(m_r))))
 						ScaleHudDraw(world_view, rtscale);
 					if (m_hud_log == 1) [[unlikely]]
 					{
