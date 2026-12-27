@@ -4703,8 +4703,7 @@ void GSRendererHW::Draw()
 	if ((m_hud_scale.x != 1.0f || m_hud_scale.y != 1.0f) && GSPsxrEyes::Active())
 		MoveViewCopy();
 	m_mirror_draw = false;
-	if (const u32 mirror = GSPsxrEyes::s_mirror_texture.load(std::memory_order_relaxed);
-		mirror != 0 && PRIM->TME && context->TEX0.TBP0 == mirror && !HangMirror()) [[unlikely]]
+	if (const u32 mirror = GSPsxrEyes::s_mirror_textures.load(std::memory_order_relaxed); mirror != 0 && !HangMirror(mirror)) [[unlikely]]
 		return;
 
 	if (IsBadFrame())
@@ -14715,44 +14714,83 @@ void GSRendererHW::MoveViewCopy()
 	}
 }
 
-bool GSRendererHW::HangMirror()
+bool GSRendererHW::HangMirror(u32 textures)
 {
 	const GSDrawingContext* context = m_context;
-	const GSVector4i view = GetWorldView();
-	if (!GSPsxrEyes::Active() || GSConfig.GetStereoRenderMode() != GSStereoMode::Off || m_vt.m_primclass != GS_SPRITE_CLASS ||
-		m_index->tail != 2 || PRIM->FST || context->FRAME.Block() != m_world_fbp || view.rempty())
+	const bool paste = PRIM->TME && !PRIM->FST && m_vt.m_primclass == GS_SPRITE_CLASS && m_index->tail == 2 &&
+	                   (context->TEX0.TBP0 == (textures & 0xffff) || context->TEX0.TBP0 == (textures >> 16));
+	const bool flat = !PRIM->TME && m_vt.m_primclass == GS_TRIANGLE_CLASS && m_vt.m_eq.z && m_index->tail <= 96;
+	if ((!paste && !flat) || context->FRAME.Block() != m_world_fbp || !GSPsxrEyes::Active() ||
+		GSConfig.GetStereoRenderMode() != GSStereoMode::Off)
 		return true;
+	const GSVector4i view = GetWorldView();
 	VR::MirrorShape shape;
 	VR::CameraDriver::Take turn;
-	std::array<VR::MirrorCorner, 4> at;
-	if (!VR::CameraDriver::MirrorNow(&shape, &turn))
+	if (view.rempty() || !VR::CameraDriver::MirrorNow(&shape, &turn))
 		return true;
-	if (!VR::PlaceMirror(shape, turn.yaw_rad, turn.pitch_rad, turn.fov_tan_h, turn.fov_tan_v, at))
+	const auto& on = shape.screen;
+	constexpr float kFrame = 4.0f; // how far the frame may stand out
+	if (flat && !(m_vt.m_min.p.x >= on[0] - kFrame && m_vt.m_min.p.y >= on[1] - kFrame && m_vt.m_max.p.x <= on[2] + kFrame &&
+				  m_vt.m_max.p.y <= on[3] + kFrame))
+		return true;
+	const VR::MirrorView seen{turn.yaw_rad, turn.pitch_rad, turn.fov_tan_h, turn.fov_tan_v};
+	std::array<VR::MirrorCorner, 4> at;
+	if (!VR::PlaceMirror(shape, seen, at))
 		return false;
+
+	const float ofx = static_cast<float>(static_cast<int>(context->XYOFFSET.OFX)), ofy = static_cast<float>(static_cast<int>(context->XYOFFSET.OFY));
+	GSVector4 low(1e9f), high(-1e9f);
+	const auto put = [&](const VR::MirrorCorner& c, GSVertex& v) {
+		const float x = static_cast<float>(view.x) + static_cast<float>(view.width()) * 0.5f * (1.0f + c.x);
+		const float y = static_cast<float>(view.y) + static_cast<float>(view.height()) * 0.5f * (1.0f + c.y);
+		const float to_x = x * 16.0f + ofx, to_y = y * 16.0f + ofy;
+		if (!(to_x >= 0.0f && to_x <= 65535.0f && to_y >= 0.0f && to_y <= 65535.0f))
+			return false;
+		v.XYZ.X = static_cast<u16>(to_x);
+		v.XYZ.Y = static_cast<u16>(to_y);
+		low = low.min(GSVector4(x, y, 0.0f, v.RGBAQ.Q));
+		high = high.max(GSVector4(x, y, 0.0f, v.RGBAQ.Q));
+		return true;
+	};
+	const auto place = [&]() {
+		m_vt.m_min.p.x = low.x;
+		m_vt.m_min.p.y = low.y;
+		m_vt.m_max.p.x = high.x;
+		m_vt.m_max.p.y = high.y;
+		m_drawlist.clear();
+		m_prim_overlap = PRIM_OVERLAP_UNKNOW;
+		m_mirror_draw = true;
+	};
+	if (flat)
+	{
+		for (u32 i = 0; i < m_vertex->next; i++)
+		{
+			GSVertex& v = m_vertex->buff[i];
+			const float x = (static_cast<float>(v.XYZ.X) - ofx) / 16.0f, y = (static_cast<float>(v.XYZ.Y) - ofy) / 16.0f;
+			if (x < on[0] - kFrame || x > on[2] + kFrame || y < on[1] - kFrame || y > on[3] + kFrame)
+				continue; // no triangle has it
+			VR::MirrorCorner c;
+			if (!VR::PlaceOnMirror(shape, seen, (x - on[0]) / (on[2] - on[0]), (y - on[1]) / (on[3] - on[1]), &c) || !put(c, v))
+				return false;
+		}
+		place();
+		return true;
+	}
 
 	const GSVertex a = m_vertex->buff[m_index->buff[0]], b = m_vertex->buff[m_index->buff[1]];
 	const bool across = a.XYZ.X <= b.XYZ.X, down = a.XYZ.Y <= b.XYZ.Y;
 	const float s[2] = {(across ? a : b).ST.S, (across ? b : a).ST.S}, t[2] = {(down ? a : b).ST.T, (down ? b : a).ST.T};
 	const float q = b.RGBAQ.Q; // a sprite's second vertex has it for both
-	const GSVector2 half(static_cast<float>(view.width()) * 0.5f, static_cast<float>(view.height()) * 0.5f);
-	GSVector4 low(1e9f), high(-1e9f);
 	for (u32 i = 0; i < 4; i++)
 	{
-		const float x = static_cast<float>(view.x) + half.x * (1.0f + at[i].x), y = static_cast<float>(view.y) + half.y * (1.0f + at[i].y);
-		const float to_x = x * 16.0f + static_cast<float>(static_cast<int>(context->XYOFFSET.OFX));
-		const float to_y = y * 16.0f + static_cast<float>(static_cast<int>(context->XYOFFSET.OFY));
-		if (!(to_x >= 0.0f && to_x <= 65535.0f && to_y >= 0.0f && to_y <= 65535.0f))
-			return false;
 		GSVertex v = b;
 		const float near_by = at[0].ahead / at[i].ahead; // the picture lies on a slant: S, T and Q go with 1 / distance
-		v.XYZ.X = static_cast<u16>(to_x);
-		v.XYZ.Y = static_cast<u16>(to_y);
 		v.ST.S = s[i & 1] * near_by;
 		v.ST.T = t[i >> 1] * near_by;
 		v.RGBAQ.Q = q * near_by;
+		if (!put(at[i], v))
+			return false;
 		m_vertex->buff[i] = v;
-		low = low.min(GSVector4(x, y, 0.0f, v.RGBAQ.Q));
-		high = high.max(GSVector4(x, y, 0.0f, v.RGBAQ.Q));
 	}
 	constexpr u16 kTriangles[6] = {0, 1, 2, 1, 2, 3};
 	std::copy_n(kTriangles, 6, m_index->buff);
@@ -14760,18 +14798,13 @@ bool GSRendererHW::HangMirror()
 	m_index->tail = 6;
 
 	m_vt.m_primclass = GS_TRIANGLE_CLASS;
-	m_vt.m_min.p.x = low.x;
-	m_vt.m_min.p.y = low.y;
-	m_vt.m_max.p.x = high.x;
-	m_vt.m_max.p.y = high.y;
 	m_vt.m_min.t.z = low.w;
 	m_vt.m_max.t.z = high.w;
 	m_vt.m_min.c = m_vt.m_max.c; // the second vertex's, for all of it
 	m_vt.m_eq.q = low.w == high.w;
 	m_vt.m_filter.mmag = m_vt.m_filter.mmin = m_vt.m_filter.linear = m_vt.m_filter.opt_linear = 1;
-	m_drawlist.clear();
+	place();
 	m_prim_overlap = PRIM_OVERLAP_NO;
-	m_mirror_draw = true;
 	return true;
 }
 

@@ -997,23 +997,32 @@ namespace
 			{
 				const ryml::ConstNodeRef m = f["mirror"];
 				const auto number = [](const ryml::ConstNodeRef& n) { return StringUtil::FromChars<float>(nodeVal(n)); };
-				const std::optional<u32> tex = m.is_map() && m.has_child("texture") ? parseAddress(nodeVal(m["texture"])) : std::nullopt;
 				const std::optional<u32> back = m.is_map() && m.has_child("takesBack") ? StringUtil::FromChars<u32>(nodeVal(m["takesBack"])) : std::nullopt;
 				const std::optional<float> turn = m.is_map() && m.has_child("turn") ? number(m["turn"]) : std::nullopt;
-				bool good = tex.has_value() && tex.value() < 0x4000 && back.has_value() && back.value() <= CameraDirectLook::kMaxFrameAge &&
-				            turn.has_value() && m.has_child("centre") && m["centre"].is_seq() && m["centre"].num_children() == 3 &&
-				            m.has_child("size") && m["size"].is_seq() && m["size"].num_children() == 2;
-				float at[5] = {};
-				for (size_t i = 0; good && i < 5; i++)
+				const auto list = [&](const char* key, size_t n) {
+					const ryml::csubstr k = ryml::to_csubstr(key);
+					return m.is_map() && m.has_child(k) && m[k].is_seq() && m[k].num_children() == n;
+				};
+				bool good = list("textures", 2) && back.has_value() && back.value() <= CameraDirectLook::kMaxFrameAge &&
+				            turn.has_value() && list("centre", 3) && list("size", 2) && list("screen", 4);
+				std::array<u32, 2> tex{};
+				for (size_t i = 0; good && i < 2; i++)
 				{
-					const std::optional<float> v = number(i < 3 ? m["centre"][i] : m["size"][i - 3]);
+					const std::optional<u32> v = parseAddress(nodeVal(m["textures"][i]));
+					good = v.has_value() && v.value() != 0 && v.value() < 0x4000;
+					tex[i] = v.value_or(0);
+				}
+				float at[9] = {};
+				for (size_t i = 0; good && i < 9; i++)
+				{
+					const std::optional<float> v = number(i < 3 ? m["centre"][i] : i < 5 ? m["size"][i - 3] : m["screen"][i - 5]);
 					good = v.has_value();
 					at[i] = v.value_or(0.0f);
 				}
-				if (good)
+				if (good && at[7] > at[5] && at[8] > at[6])
 				{
-					follow.mirror_texture = tex.value();
-					follow.mirror = {{at[0], at[1], at[2]}, at[3], at[4], turn.value()};
+					follow.mirror_textures = tex;
+					follow.mirror = {{at[0], at[1], at[2]}, at[3], at[4], turn.value(), {at[5], at[6], at[7], at[8]}};
 					follow.mirror_takes_back = back.value();
 				}
 				else // the mirror stays where the game puts it
