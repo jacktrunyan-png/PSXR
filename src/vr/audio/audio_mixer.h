@@ -5,7 +5,9 @@
 // The core's frames go into a queue at the core's rate; the device's thread reads them out at the
 // device's rate through a cubic resampler whose step follows the queue: a little faster when it
 // grows past the target, a little slower when it shrinks (at most 0.5%, not heard), so the queue
-// stays near `target_ms` with no drift between the core's clock and the device's.
+// stays near `target_ms` with no drift between the core's clock and the device's. A game that runs
+// slower than its own speed is followed down (to 0.7), lower in pitch, rather than cut up by a queue
+// that runs dry again and again.
 // Fast forward: Sped Up lets the step grow with the queue (up to 16x); Normal Pitch time-stretches
 // the core's sound by the game's speed (SoundTouch) before it is queued; Muted drops it.
 
@@ -67,6 +69,7 @@ private:
     float volume = 1.0f;
     bool muted = false;
     double adjust = 1.0;
+    double slow = 1.0; // the game's speed while it can't hold its own (1: it does)
     Stats stats;
 
     // Normal Pitch.

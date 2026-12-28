@@ -108,6 +108,32 @@ void Drift() {
     }
 }
 
+// A game that can't hold its speed: the sound slows with it instead of stopping again and again.
+void SlowGame() {
+    g_name = "slow game";
+    for (const double speed : {0.95, 0.85, 0.75}) {
+        Mixer m{48000};
+        m.SetSourceRate(48000);
+        Sim s{m, 48000.0, 48000, 59.94};
+        s.block = 192;
+        s.Run(3.0);
+        const auto before = m.GetStats();
+        s.speed = speed;
+        s.Run(10.0);
+        const auto slow = m.GetStats();
+        std::printf("speed %.2f: underruns +%llu, step %.3f, queued %.0f ms\n", speed,
+                    static_cast<unsigned long long>(slow.underruns - before.underruns), m.LastAdjust(), slow.queued_ms);
+        CHECK(slow.underruns == before.underruns);
+        CHECK(std::fabs(m.LastAdjust() - speed) < 0.06);
+        s.speed = 1.0; // and back at its own speed, its own pitch
+        s.Run(6.0);
+        const auto after = m.GetStats();
+        CHECK(after.underruns == before.underruns);
+        CHECK(after.frames_dropped == before.frames_dropped);
+        CHECK(std::fabs(m.LastAdjust() - 1.0) < 0.006);
+    }
+}
+
 void Pause() {
     g_name = "pause";
     Mixer m{48000};
@@ -233,6 +259,7 @@ void Reset() {
 int main() {
     Steady();
     Drift();
+    SlowGame();
     Pause();
     FastForward();
     Volume();

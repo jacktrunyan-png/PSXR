@@ -13,6 +13,9 @@ namespace PSXR::VR::Audio {
 namespace {
 
 constexpr double kMaxDrift = 0.005;   // the step's trim around the plain ratio while on speed
+constexpr double kSlowFrom = 0.75;    // a queue under this share of the target: the game runs slow
+constexpr double kSlowest = 0.7;      // the sound follows it down to this speed
+constexpr double kSlowSeconds = 0.08; // how fast: past the bursts the core's frames come in
 constexpr double kMaxSpedUp = 16.0;   // Sped Up plays at most this fast
 constexpr double kOverfull = 4.0;     // queue past this many targets: drop to the target
 constexpr double kOverfullFast = 16.0;
@@ -160,12 +163,20 @@ void Mixer::Pull(float* out, size_t frames) {
             return;
         }
         primed = true;
+        slow = 1.0;
     }
     const double base = source_rate / device_rate;
     if (fast_forward && ff_mode == FastForwardMode::SpedUp) {
         adjust = 0.9 * adjust + 0.1 * std::clamp(have / target, 1.0, kMaxSpedUp);
     } else {
-        adjust = 1.0 + std::clamp(0.01 * (have - target) / target, -kMaxDrift, kMaxDrift);
+        // A game that can't hold its speed makes less sound than the device plays: played at full speed the queue ran
+        // dry and filled again several times a second, which is heard as chopping. The sound slows with the game.
+        const double goal = std::clamp(have / (kSlowFrom * target), kSlowest, 1.0);
+        slow += (goal - slow) * (1.0 - std::exp(-static_cast<double>(frames) / (kSlowSeconds * device_rate)));
+        if (goal == 1.0 && slow > 0.998) {
+            slow = 1.0;
+        }
+        adjust = slow * (1.0 + std::clamp(0.01 * (have - target) / target, -kMaxDrift, kMaxDrift));
     }
     const double step = base * adjust;
     const float gain = muted ? 0.0f : volume;
