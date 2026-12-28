@@ -14626,7 +14626,10 @@ void GSRendererHW::LatchHeadMove(bool new_picture)
 	static GSVector2 s_was(1.0f, 1.0f);
 	if (s_log)
 	{
-		if (m_hud_scale.x != s_was.x || m_hud_scale.y != s_was.y)
+		// ... or, PSXR_IMMERSIVE_LOG=N with N above 1, of the Nth game picture.
+		static const int s_at = std::atoi(std::getenv("PSXR_IMMERSIVE_LOG"));
+		static int s_picture = 0;
+		if (m_hud_scale.x != s_was.x || m_hud_scale.y != s_was.y || (s_at > 1 && ++s_picture == s_at))
 			m_hud_log = 3;
 		else if (m_hud_log > 0)
 			m_hud_log--;
