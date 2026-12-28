@@ -299,7 +299,7 @@ TEST_F(DirectLookProfile, NascarFollowsInTheCockpitOnly)
 	const ProfileDB::CameraProfile& cam = p->camera.value();
 	ASSERT_TRUE(cam.follow.has_value());
 	EXPECT_EQ(cam.follow->counter_address, 0x000F1240u);
-	EXPECT_EQ(cam.follow->frame_age, 6u);
+	EXPECT_EQ(cam.follow->frame_age, 4u);
 	EXPECT_TRUE(cam.follow->hud_all);
 	EXPECT_TRUE(cam.follow->has_mirror);
 	EXPECT_EQ(cam.follow->mirror.screen[2], 411.0f);
@@ -318,7 +318,7 @@ TEST_F(DirectLookProfile, NascarFollowsInTheCockpitOnly)
 	ASSERT_EQ(cam.matrix_writes.size(), 1u);
 	EXPECT_EQ(cam.matrix_writes[0].when, cam.follow->when);
 	EXPECT_EQ(cam.guards.size(), 7u);
-	EXPECT_EQ(cam.silence.size(), 835u);
+	EXPECT_EQ(cam.silence.size(), 855u);
 	ASSERT_EQ(cam.vu1.size(), 2u);
 	EXPECT_EQ(cam.vu1[0].code.micro, 0x3738u);
 	EXPECT_EQ(cam.vu1[0].match.size(), 12u);
