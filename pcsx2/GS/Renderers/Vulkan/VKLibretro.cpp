@@ -9,6 +9,7 @@
 #include <condition_variable>
 #include <cstring>
 #include <mutex>
+#include <utility>
 #include <vector>
 
 // Only the retro_hw_render_interface_vulkan layout is needed here; pull it
@@ -291,6 +292,21 @@ namespace VKLibretro
 		// gets aborted for shutdown): one presented frame per retro_run.
 		s_frame_consumed_cv.wait(
 			lock, []() { return !s_pacing || s_frame_consumed == s_frame_serial; });
+	}
+
+	static bool s_withdrawn = false;
+
+	void WithdrawFrames()
+	{
+		std::lock_guard<std::mutex> lock(s_frame_mutex);
+		s_frame.image = VK_NULL_HANDLE;
+		s_withdrawn = true;
+	}
+
+	bool TakeWithdrawn()
+	{
+		std::lock_guard<std::mutex> lock(s_frame_mutex);
+		return std::exchange(s_withdrawn, false);
 	}
 
 	bool ConsumeFrame(Frame* out_frame, u32 wait_us)

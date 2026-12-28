@@ -213,6 +213,11 @@
               "minimum": 0,
               "maximum": 1
             },
+            "holdSideDraws": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1
+            },
             "noFrameBlend": {
               "type": "integer",
               "minimum": 0,

@@ -53,6 +53,13 @@ public:
 	/// simply behaves as it did before.
 	static bool IsDeferrable(const GSHWDrawConfig& config);
 
+	/// PSXR (GameIndex holdSideDraws): a draw into a small picture on the side, a car's mirror say, by its scissor in the
+	/// game's own pixels. Only such draws are held; the main picture's go ahead of them in their open pass.
+	static bool IsSideDraw(const GSHWDrawConfig& config, float scale);
+
+	/// Whether a draw that is not held could tell that the held ones have not run yet, or change what they see.
+	bool Touches(const GSHWDrawConfig& config) const;
+
 	/// True if any queued draw reads or writes this texture.
 	bool References(const GSTexture* tex) const;
 

@@ -3473,6 +3473,7 @@ void GSDeviceVK::Destroy()
 	{
 		if (VKLibretro::ForPsxrHost()) // PSXR desktop: pcsx2-qt's VR host lets go of the backbuffers first
 			VKLibretro::NotifyClosing();
+		VKLibretro::WithdrawFrames(); // the frontend keeps the last one across a reopen
 		WaitForGPUIdle();
 		for (std::unique_ptr<GSTextureVK>& bb : s_libretro_bb)
 			bb.reset();

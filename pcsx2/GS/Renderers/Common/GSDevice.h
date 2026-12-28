@@ -1849,6 +1849,7 @@ protected:
 	/// Render passes are coalesced by holding draws here until something needs to observe
 	/// the target. See GSPassScheduler and FlushDeferredDraws().
 	std::unique_ptr<GSPassScheduler> m_pass_scheduler;
+	const GSTexture* m_side_main = nullptr; ///< PSXR holdSideDraws: the last target drawn at large, only compared
 	/// The order rows are recorded in, and the last base's twin key (GSRowEmitter.h). Only where the backend says rows
 	/// may wait (m_rows_defer) and the render-pass scheduler is off.
 	std::unique_ptr<GSRowEmitter> m_rows;
@@ -2001,6 +2002,9 @@ protected:
 	virtual bool RowsOpen() const { return false; }
 	/// A draw that is not a row: rows after it are not consecutive with the rows before it.
 	virtual void RowsOtherDraw() {}
+	/// PSXR: GameIndex holdSideDraws. True: the draw is held or drawn; false: draw it the usual way, after what is held.
+	bool HoldOrGoAhead(GSHWDrawConfig& config);
+	bool IsHeldSideDraw(const GSHWDrawConfig& config);
 	/// Recounts what is deferred after the backend opened or recorded a group of its own accord.
 	void UpdateDeferredCount();
 	/// Records the pending rows (GSRowEmitter.h), not what the render-pass scheduler holds: a backend's pass end.

@@ -72,6 +72,18 @@ bool GSPassScheduler::IsAttachmentOfAnyRun(const GSTexture* tex) const
 	return false;
 }
 
+bool GSPassScheduler::IsSideDraw(const GSHWDrawConfig& config, float scale)
+{
+	constexpr float kWidth = 256.0f, kHeight = 128.0f;
+	return config.rt && !config.scissor.rempty() && static_cast<float>(config.scissor.width()) <= kWidth * scale &&
+	       static_cast<float>(config.scissor.height()) <= kHeight * scale;
+}
+
+bool GSPassScheduler::Touches(const GSHWDrawConfig& config) const
+{
+	return References(config.rt) || References(config.ds) || IsAttachmentOfAnyRun(config.tex) || IsAttachmentOfAnyRun(config.pal);
+}
+
 bool GSPassScheduler::References(const GSTexture* tex) const
 {
 	return IsAttachmentOfAnyRun(tex) || WasSampled(tex);

@@ -68660,7 +68660,10 @@ SLUS-20823:
 SLUS-20824:
   name: "NASCAR Thunder 2004"
   region: "NTSC-U"
+  speedHacks:
+    eeCycleRate: 2 # PSXR: at 60 pictures a second 43 cars are too much for the PS2 in time, and a picture was a vsync late: shown for a wrong turn of the head.
   gsHWFixes:
+    holdSideDraws: 1 # PSXR: the mirror's few triangles are drawn together, not in 65 trips from the windshield and back.
     roundSprite: 1 # Fix horizontal and vertical lines when racing.
     blendDATE: 1 # PSXR: the cars' shine without 200 copies of the picture a frame.
     deinterlace: 1 # PSXR: every picture is drawn whole; a deinterlacer halves the lines of all that moves.

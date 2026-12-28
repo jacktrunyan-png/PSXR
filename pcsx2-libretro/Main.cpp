@@ -2670,6 +2670,8 @@ RETRO_API void retro_run(void)
 			const char* env = std::getenv("PSXR_LATE_US");
 			return env ? static_cast<u32>(std::max(std::atoi(env), 0)) : 25000u;
 		}();
+		if (vulkan && VKLibretro::TakeWithdrawn()) [[unlikely]]
+			vulkan->set_image(vulkan->handle, nullptr, 0, nullptr, vulkan->queue_index);
 		static bool last_tracked = false;
 		static bool last_came = false;
 		const bool came = vulkan && VKLibretro::ConsumeFrame(&frame,

@@ -216,3 +216,85 @@ TEST(GSPassScheduler, ClearDropsWithoutEmitting)
 	EXPECT_TRUE(sched.IsEmpty());
 	EXPECT_FALSE(sched.References(a.get()));
 }
+
+// PSXR, GameIndex holdSideDraws: a car's mirror, drawn between the windshield's draws object by object.
+namespace
+{
+	class SideDraws : public ::testing::Test
+	{
+	protected:
+		void SetUp() override
+		{
+			m_scale = GSConfig.UpscaleMultiplier;
+			GSConfig.UpscaleMultiplier = 3.0f;
+			GSConfig.UserHacks_HoldSideDraws = true;
+		}
+		void TearDown() override
+		{
+			GSConfig.UserHacks_HoldSideDraws = false;
+			GSConfig.UpscaleMultiplier = m_scale;
+		}
+		void Send(GSTexture* rt, GSTexture* ds, u16 tag, bool side, GSTexture* tex = nullptr, bool row = false)
+		{
+			Draw d(rt, ds, tag, tex);
+			d.config.scissor = side ? GSVector4i(0, 0, 183 * 3, 56 * 3) : GSVector4i(0, 0, 640 * 3, 448 * 3);
+			GSRowDeviceCache cache = {};
+			if (row)
+				dev.DrawRow(d.config, cache);
+			else
+				dev.RenderHW(d.config);
+		}
+		std::vector<u32> Order() const
+		{
+			std::vector<u32> tags;
+			for (const Emitted& e : dev.emitted)
+				tags.push_back(e.first_index);
+			return tags;
+		}
+
+		float m_scale = 1.0f;
+		RecordingDevice dev;
+		std::unique_ptr<GSTexture> main = Target(), main_z = Depth(), mirror = Target(), mirror_z = Depth(), paint = Target();
+	};
+} // namespace
+
+TEST_F(SideDraws, TheMirrorWaitsAndTheWindshieldGoesOn)
+{
+	Send(main.get(), main_z.get(), 1, false);
+	Send(mirror.get(), mirror_z.get(), 10, true);
+	Send(main.get(), main_z.get(), 2, false, nullptr, true);
+	Send(mirror.get(), mirror_z.get(), 11, true, nullptr, true);
+	Send(main.get(), main_z.get(), 3, false, paint.get());
+	EXPECT_EQ(Order(), (std::vector<u32>{1, 2, 3}));
+	Send(main.get(), main_z.get(), 4, false, mirror.get()); // the mirror is put over the windshield
+	EXPECT_EQ(Order(), (std::vector<u32>{1, 2, 3, 10, 11, 4}));
+}
+
+TEST_F(SideDraws, WhatTheMirrorReadsIsNotDrawnOverFirst)
+{
+	Send(main.get(), main_z.get(), 1, false);
+	Send(mirror.get(), mirror_z.get(), 10, true, paint.get());
+	Send(paint.get(), nullptr, 2, false);
+	EXPECT_EQ(Order(), (std::vector<u32>{1, 10, 2}));
+	Send(mirror.get(), mirror_z.get(), 11, true);
+	Send(paint.get(), mirror_z.get(), 3, false); // and its depth is its own
+	EXPECT_EQ(Order(), (std::vector<u32>{1, 10, 2, 11, 3}));
+}
+
+TEST_F(SideDraws, ASmallPieceOfTheMainPictureIsNotHeld)
+{
+	Send(main.get(), main_z.get(), 1, false);
+	Send(main.get(), main_z.get(), 2, true);
+	EXPECT_EQ(Order(), (std::vector<u32>{1, 2}));
+}
+
+TEST_F(SideDraws, ADrawThatCannotWaitComesAfterThoseHeld)
+{
+	Send(main.get(), main_z.get(), 1, false);
+	Send(mirror.get(), mirror_z.get(), 10, true);
+	Draw reads(mirror.get(), mirror_z.get(), 11);
+	reads.config.scissor = GSVector4i(0, 0, 183 * 3, 56 * 3);
+	reads.config.require_one_barrier = true;
+	dev.RenderHW(reads.config);
+	EXPECT_EQ(Order(), (std::vector<u32>{1, 10, 11}));
+}

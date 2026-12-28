@@ -440,6 +440,7 @@ static const char* s_gs_hw_fix_names[] = {
 	"nativeCounterDraws",
 	"blendDATE", // PSXR
 	"noFrameBlend", // PSXR
+	"holdSideDraws", // PSXR
 	"keepDepthReads", // PSXR
 	"trilinearFiltering",
 	"skipDrawStart",
@@ -815,6 +816,8 @@ bool GameDatabaseSchema::GameEntry::configMatchesHWFix(const Pcsx2Config::GSOpti
 
 		case GSHWFixId::NoFrameBlend:
 			return (static_cast<int>(config.UserHacks_NoFrameBlend) == value);
+		case GSHWFixId::HoldSideDraws:
+			return (static_cast<int>(config.UserHacks_HoldSideDraws) == value);
 
 		case GSHWFixId::KeepDepthReads:
 			return (static_cast<int>(config.UserHacks_KeepDepthReads) == value);
@@ -1058,6 +1061,10 @@ void GameDatabaseSchema::GameEntry::applyGSHardwareFixes(
 
 			case GSHWFixId::NoFrameBlend:
 				config.UserHacks_NoFrameBlend = (value > 0);
+				break;
+
+			case GSHWFixId::HoldSideDraws:
+				config.UserHacks_HoldSideDraws = (value > 0);
 				break;
 
 			case GSHWFixId::KeepDepthReads:

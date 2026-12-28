@@ -90,6 +90,10 @@ namespace VKLibretro
 		u32 take = 0;
 	};
 	void PublishFrame(const Frame& frame);
+	// PSXR: the device closes (a game's own thread mode reopens it as it starts) and the published images with it: the
+	// frontend may not show the last one again. retro_run asks once (TakeWithdrawn) and takes it back from the frontend.
+	void WithdrawFrames();
+	bool TakeWithdrawn();
 	// PSXR desktop: pcsx2-qt's VR host takes each frame on the GS thread as it is published (after
 	// its submit), with no libretro frontend in between. Null: none.
 	using FrameSink = void (*)(const Frame& frame, void* opaque);

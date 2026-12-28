@@ -1436,6 +1436,8 @@ void GSDevice::RenderHW(GSHWDrawConfig& config)
 {
 	if (m_rows_defer)
 		RowsOtherDraw();
+	if (GSConfig.UserHacks_HoldSideDraws && !m_flushing && !IsDSInRTActive() && HoldOrGoAhead(config))
+		return;
 	// m_flushing: we are already inside Emit(), so this is a draw the backend is issuing
 	// on its own behalf. IsDSInRTActive: the caller is mid depth-as-colour sequence and
 	// will tear the temporary target down as soon as we return.
@@ -1463,6 +1465,44 @@ void GSDevice::RenderHW(GSHWDrawConfig& config)
 	m_deferred_draw_count = m_pass_scheduler->GetCount();
 }
 
+// PSXR (GameIndex holdSideDraws): a race draws its mirror's few triangles between the windshield's, object by object: 130
+// passes a picture on a tiling GPU, each putting the whole windshield away and fetching it back. The mirror's wait for
+// each other here and the windshield's stay in their pass. What the scheduler promises holds: a draw that could see or
+// change what is held, and every other way to look at a target, has the held ones drawn first.
+bool GSDevice::HoldOrGoAhead(GSHWDrawConfig& config)
+{
+	if (IsHeldSideDraw(config) && GSPassScheduler::IsDeferrable(config))
+	{
+		FlushDeferredRows(); // the main picture's rows were first
+		if (m_pass_scheduler->TryEnqueue(config) != GSPassScheduler::Disposition::Queued)
+		{
+			FlushDeferredDraws();
+			if (m_pass_scheduler->TryEnqueue(config) != GSPassScheduler::Disposition::Queued)
+				return false;
+		}
+		UpdateDeferredCount();
+		return true;
+	}
+	if (m_pass_scheduler->IsEmpty() || m_pass_scheduler->Touches(config))
+		return false;
+
+	FlushDeferredRows();
+	// The backend may copy a target of its own while it draws: that must not have the held ones drawn in the middle.
+	m_flushing = true;
+	DoRenderHW(config);
+	m_flushing = false;
+	return true;
+}
+
+bool GSDevice::IsHeldSideDraw(const GSHWDrawConfig& config)
+{
+	if (GSPassScheduler::IsSideDraw(config, GSConfig.UpscaleMultiplier))
+		return config.rt != m_side_main; // a small piece of the main picture is the main picture's
+	if (config.rt)
+		m_side_main = config.rt;
+	return false;
+}
+
 bool GSDevice::DeferredDrawsReference(const GSTexture* tex) const
 {
 	return m_pass_scheduler->References(tex) || m_rows->References(tex);
@@ -1471,6 +1511,23 @@ bool GSDevice::DeferredDrawsReference(const GSTexture* tex) const
 void GSDevice::DrawRow(GSHWDrawConfig& config, GSRowDeviceCache& cache)
 {
 	m_rows_serial++;
+	if (GSConfig.UserHacks_HoldSideDraws && !m_flushing && !IsDSInRTActive())
+	{
+		if (IsHeldSideDraw(config))
+		{
+			RenderHW(config);
+			return;
+		}
+		if (m_pass_scheduler->Touches(config))
+			FlushDeferredDraws();
+	}
+	// What is pending of the rows alone, while side draws are held: this draw was found to have nothing to do with those.
+	const auto flush = [this]() {
+		if (m_pass_scheduler->IsEmpty())
+			FlushDeferredDraws();
+		else
+			FlushDeferredRows();
+	};
 	// m_flushing: a row drawn while pending rows are recorded. The scheduler holds draws only with coalescing on, and
 	// the two would have to be ordered against each other: rows wait only with it off.
 	// Colour clipping is a state machine across draws that lives in the caller's configuration: the backend writes its
@@ -1479,7 +1536,7 @@ void GSDevice::DrawRow(GSHWDrawConfig& config, GSRowDeviceCache& cache)
 		config.colclip_mode != GSHWDrawConfig::ColClipMode::NoModify || config.ps.colclip_hw ||
 		config.colclip_native_scale > 1.0f)
 	{
-		FlushDeferredDraws();
+		flush();
 		DoDrawRow(config, cache);
 		return;
 	}
@@ -1495,7 +1552,7 @@ void GSDevice::DrawRow(GSHWDrawConfig& config, GSRowDeviceCache& cache)
 			UpdateDeferredCount();
 			return;
 		}
-		FlushDeferredDraws();
+		flush();
 		DoDrawRow(config, cache);
 		UpdateDeferredCount();
 		return;
@@ -1509,7 +1566,7 @@ void GSDevice::DrawRow(GSHWDrawConfig& config, GSRowDeviceCache& cache)
 		if (base && rows.MayGoAhead(config) && RowsMayGoAhead(config))
 			rows.NoteAhead();
 		else
-			FlushDeferredDraws();
+			flush();
 	}
 
 	if (RowsJoin(config, cache))
@@ -1533,8 +1590,19 @@ void GSDevice::DrawRow(GSHWDrawConfig& config, GSRowDeviceCache& cache)
 
 void GSDevice::FlushDeferredRows()
 {
-	if (!m_flushing && (m_rows->Pending() != 0 || RowsOpen()))
+	if (m_flushing || (m_rows->Pending() == 0 && !RowsOpen()))
+		return;
+	if (m_pass_scheduler->IsEmpty())
+	{
 		FlushDeferredDrawsImpl();
+		return;
+	}
+	// Side draws are held: they stay (this may be a pass's end), and so does what waits to be recycled after them.
+	m_flushing = true;
+	RowsEmit();
+	m_rows->Clear();
+	m_flushing = false;
+	UpdateDeferredCount();
 }
 
 void GSDevice::UpdateDeferredCount()
