@@ -6,6 +6,7 @@
 // src/frame_xr/session.cpp and app.cpp (b10dbbfca), with one screen instead of three.
 
 #include "vr/session.h"
+#include "vr/boost_clocks.h"
 #include "vr/refresh_rate.h"
 
 #include <algorithm>
@@ -1056,6 +1057,7 @@ void Runtime::FrameLoop() {
     FrameXr::Input::InputFrame input_frame;
     std::string game;
     Clock::time_point last_work_end{}; // XrFrameTimes
+    bool boosted = false;
     while (!quit.load()) {
         if (!lost.load() && !PollEvents()) {
             break;
@@ -1094,6 +1096,16 @@ void Runtime::FrameLoop() {
         if (!running.load()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
             continue;
+        }
+        // High clocks: the short CPU boost while the game falls behind (boost_clocks.h).
+        if (HasExtension(XR_EXT_PERFORMANCE_SETTINGS_EXTENSION_NAME) && xr.xrPerfSettingsSetPerformanceLevelEXT) {
+            const bool boost = g_boost_clocks.Update(std::chrono::duration<double>(now.time_since_epoch()).count());
+            if (boost != boosted) {
+                boosted = boost;
+                const XrResult b = xr.xrPerfSettingsSetPerformanceLevelEXT(session, XR_PERF_SETTINGS_DOMAIN_CPU_EXT,
+                    boost ? XR_PERF_SETTINGS_LEVEL_BOOST_EXT : XR_PERF_SETTINGS_LEVEL_SUSTAINED_HIGH_EXT);
+                VR_LOG_INFO("xr: CPU boost %s: %s", boost ? "on, the game is behind" : "off", ResultName(b));
+            }
         }
         XrFrameWaitInfo fwi{XR_TYPE_FRAME_WAIT_INFO};
         XrFrameState fs{XR_TYPE_FRAME_STATE};

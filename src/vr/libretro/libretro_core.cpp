@@ -15,6 +15,7 @@
 #include "vr/achievements/achievement_words.h"
 #include "vr/achievements/achievements.h"
 #include "vr/audio/audio_output.h" // PSXR audio
+#include "vr/boost_clocks.h"
 #include "vr/core_frame.h"
 #include "vr/dynamic_res.h" // PSXR next-rows: Dynamic Resolution
 #include "vr/platform.h"
@@ -1568,6 +1569,9 @@ bool LibretroCore::Run()
         {
           // ARMSX2's retro_run waits for a frame that is a little late (Immersive), and the next call is due sooner
           // for it. Two frames of that at most: a slow stretch is not made up for afterwards.
+          // `next` is still when the last call was due.
+          VR::g_boost_clocks.NoteFrame(
+              std::chrono::duration<double>(std::chrono::steady_clock::now() - next).count() / frame_time.count() - 1.0);
           next = std::max(next, std::chrono::steady_clock::now() -
                                     std::chrono::duration_cast<std::chrono::steady_clock::duration>(frame_time * 2));
         }

@@ -106,7 +106,7 @@ jobs:
           if-no-files-found: error
       # Where each function of the PS2 core is, for simpleperf on the headset.
       - name: Symbols
-        run: mkdir -p symbols && gzip -c android-build/ps2-core.map > symbols/core.map.gz
+        run: mkdir -p symbols && gzip -c "$(find "$PSXR_ANDROID_BUILD" -maxdepth 1 -name ps2-core.map)" > symbols/core.map.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: core-symbols

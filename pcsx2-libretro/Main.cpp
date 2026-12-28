@@ -2662,7 +2662,8 @@ RETRO_API void retro_run(void)
 		// show it a whole vsync late and hold the GS thread till then: 17 ms of drawing would run at 30 a second.
 		// The frontend calls sooner after it, and the game's own limiter keeps it from running fast.
 		// The game's own views between plays too (ESPN NFL 2K5's play calling is 16 ms on three threads: it was 30 or 40
-		// a second), as long as a frame came with the last call: one that never comes is waited for once.
+		// a second), as long as a frame came with the last call: one that never comes is waited for once. Only while the
+		// game draws a new picture each vsync: one that draws every other has nothing late to wait for.
 		static constexpr u32 kLateFrameUs = 8000;
 		// PSXR_LATE_US: another wait for the game's own views, for tests.
 		static const u32 late_view_us = [] {
@@ -2672,7 +2673,8 @@ RETRO_API void retro_run(void)
 		static bool last_tracked = false;
 		static bool last_came = false;
 		const bool came = vulkan && VKLibretro::ConsumeFrame(&frame,
-			(last_came && PSXRImmersive::Enabled()) ? late_view_us : last_tracked ? kLateFrameUs : 0);
+			(last_came && PSXRImmersive::Enabled() && PerformanceMetrics::GetInternalFPS() > PerformanceMetrics::GetFPS() * 0.8f) ?
+				late_view_us : last_tracked ? kLateFrameUs : 0);
 		last_came = came;
 		if (came)
 		{
