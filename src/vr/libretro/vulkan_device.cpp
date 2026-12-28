@@ -286,6 +286,11 @@ const FeatureStruct kFeatureStructs[] = {
   FS(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CUSTOM_BORDER_COLOR_FEATURES_EXT, VkPhysicalDeviceCustomBorderColorFeaturesEXT, "VK_EXT_custom_border_color", 0),
   FS(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_CLIP_ENABLE_FEATURES_EXT, VkPhysicalDeviceDepthClipEnableFeaturesEXT, "VK_EXT_depth_clip_enable", 0),
   FS(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_FEATURES_EXT, VkPhysicalDeviceExtendedDynamicStateFeaturesEXT, "VK_EXT_extended_dynamic_state", 0),
+  // Xbox (hakuX-lr), only with PSXR_XBOX_DEVICE (kXboxExtensions)
+  FS(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_2_FEATURES_EXT, VkPhysicalDeviceExtendedDynamicState2FeaturesEXT, "VK_EXT_extended_dynamic_state2", 0),
+  FS(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VERTEX_INPUT_DYNAMIC_STATE_FEATURES_EXT, VkPhysicalDeviceVertexInputDynamicStateFeaturesEXT, "VK_EXT_vertex_input_dynamic_state", 0),
+  FS(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BORDER_COLOR_SWIZZLE_FEATURES_EXT, VkPhysicalDeviceBorderColorSwizzleFeaturesEXT, "VK_EXT_border_color_swizzle", 0),
+  FS(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_4444_FORMATS_FEATURES_EXT, VkPhysicalDevice4444FormatsFeaturesEXT, "VK_EXT_4444_formats", 0),
   FS(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT, VkPhysicalDeviceRobustness2FeaturesEXT, "VK_EXT_robustness2", 0),
   FS(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR, VkPhysicalDevicePresentIdFeaturesKHR, "VK_KHR_present_id", 0),
   FS(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR, VkPhysicalDevicePresentWaitFeaturesKHR, "VK_KHR_present_wait", 0),
@@ -394,6 +399,15 @@ const char* const kUnionExtensions[] = {
   // PSXR foveation: the PS2 core's shading rate attachment (Foveated Rendering); its render passes need
   // VK_KHR_create_renderpass2 (above, or Vulkan 1.2)
   "VK_KHR_fragment_shading_rate",
+};
+
+// What the Xbox core (hakuX-lr) asks for on Adreno. Not part of the union: the other cores would see them and change
+// how they draw. The test host's environment turns them on.
+const char* const kXboxExtensions[] = {
+  "VK_EXT_extended_dynamic_state", "VK_EXT_extended_dynamic_state2", "VK_EXT_vertex_input_dynamic_state",
+  "VK_EXT_custom_border_color", "VK_EXT_border_color_swizzle", "VK_EXT_depth_clip_enable", "VK_EXT_4444_formats",
+  "VK_EXT_index_type_uint8", "VK_EXT_queue_family_foreign", "VK_KHR_external_memory",
+  "VK_ANDROID_external_memory_android_hardware_buffer",
 };
 
 bool HaveExtension(const std::vector<std::string>& list, const char* name)
@@ -622,6 +636,16 @@ bool CreateSharedDevice()
     else
     {
       Log("union extension %s not available here, left out", name);
+    }
+  }
+  if (const char* xbox = std::getenv("PSXR_XBOX_DEVICE"); xbox && *xbox == '1')
+  {
+    for (const char* name : kXboxExtensions)
+    {
+      if (!vk.available_device_extensions.count(name))
+        Log("Xbox extension %s not available here, left out", name);
+      else if (!HaveExtension(vk.device_extensions, name))
+        vk.device_extensions.push_back(name);
     }
   }
 
