@@ -862,6 +862,7 @@ Pcsx2Config::GSOptions::GSOptions()
 	UserHacks_NativeCounterDraws = false;
 	UserHacks_BlendDATE = false;
 	UserHacks_NoFrameBlend = false;
+	UserHacks_KeepDepthReads = false;
 
 	DumpReplaceableTextures = false;
 	DumpReplaceableMipmaps = false;
@@ -1195,6 +1196,7 @@ void Pcsx2Config::GSOptions::LoadSave(SettingsWrapper& wrap)
 	SettingsWrapBitBoolEx(UserHacks_NativeCounterDraws, "UserHacks_NativeCounterDraws");
 	SettingsWrapBitBoolEx(UserHacks_BlendDATE, "UserHacks_BlendDATE");
 	SettingsWrapBitBoolEx(UserHacks_NoFrameBlend, "UserHacks_NoFrameBlend");
+	SettingsWrapBitBoolEx(UserHacks_KeepDepthReads, "UserHacks_KeepDepthReads");
 	SettingsWrapIntEnumEx(UserHacks_TextureInsideRt, "UserHacks_TextureInsideRt");
 	SettingsWrapIntEnumEx(UserHacks_Limit24BitDepth, "UserHacks_Limit24BitDepth");
 	SettingsWrapBitBoolEx(UserHacks_EstimateTextureRegion, "UserHacks_EstimateTextureRegion");
@@ -1453,6 +1455,7 @@ void Pcsx2Config::GSOptions::MaskUserHacks(bool respect_claims)
 	UserHacks_NativeCounterDraws = false;
 	UserHacks_BlendDATE = false;
 	UserHacks_NoFrameBlend = false;
+	UserHacks_KeepDepthReads = false;
 	SkipDrawStart = 0;
 	SkipDrawEnd = 0;
 }

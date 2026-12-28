@@ -8,6 +8,7 @@
 #include "MTVU.h"
 #include "Host.h"
 #include "IconsFontAwesome.h"
+#include "KeptReads.h" // PSXR
 #include "PerformanceMetrics.h"
 #include "VMManager.h"
 #include "VR/CameraDriver.h" // PSXR Immersive
@@ -332,6 +333,8 @@ namespace
 	ReadSpinLearner s_gs_read_spin; // GS thread
 } // namespace
 
+static KeptReads s_kept_reads; // PSXR: EE thread only
+
 void MTGS::InitAndReadFIFO(u8* mem, u32 qwc)
 {
 	if (EmuConfig.GS.HWDownloadMode == GSHardwareDownloadMode::Asynchronous && GSIsHardwareRenderer())
@@ -360,6 +363,12 @@ void MTGS::InitAndReadFIFO(u8* mem, u32 qwc)
 		return;
 	}
 
+	// PSXR: a depth picture read each frame, which NoReadbacks never brings up to date (KeptReads.h).
+	const bool keep = EmuConfig.GS.UserHacks_KeepDepthReads && EmuConfig.GS.HWDownloadMode == GSHardwareDownloadMode::NoReadbacks &&
+		GSIsHardwareRenderer() && KeptReads::IsDepth(vif1.BITBLTBUF._u64);
+	if (keep && s_kept_reads.Give(mem, qwc * 16, vif1.BITBLTBUF._u64, vif1.TRXPOS._u64, vif1.TRXREG._u64))
+		return;
+
 	SendPointerPacket(Command::InitAndReadFIFO, qwc, mem);
 
 	// The answer usually comes back within tens of microseconds, and games that read GS memory read it
@@ -380,6 +389,8 @@ void MTGS::InitAndReadFIFO(u8* mem, u32 qwc)
 		pxFailRel("MTGS Thread Died");
 	}
 	EECycleRateSampler::EndGSWait(wait_begin);
+	if (keep)
+		s_kept_reads.Read(mem, qwc * 16, vif1.BITBLTBUF._u64, vif1.TRXPOS._u64, vif1.TRXREG._u64);
 }
 
 union PacketTagType
@@ -1082,6 +1093,7 @@ void MTGS::RunOnGSThread(AsyncCallType func)
 void MTGS::GameChanged()
 {
 	pxAssertRel(IsOpen(), "MTGS is running");
+	s_kept_reads.Clear(); // PSXR
 	// Read here on the CPU thread; the GS thread must not wait on the VM info lock.
 	RunOnGSThread([serial = VMManager::GetDiscSerial(), crc = VMManager::GetDiscCRC()]() { GSGameChanged(serial, crc); });
 }

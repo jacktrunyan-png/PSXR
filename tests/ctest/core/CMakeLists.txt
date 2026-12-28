@@ -61,6 +61,7 @@ add_pcsx2_test(core_test
 	ee_cycle_rate_sampler_tests.cpp
 	memcard_folder_tests.cpp
 	embedded_resources_tests.cpp
+	kept_reads_tests.cpp
 	vr_direct_look_tests.cpp
 	MockMemoryInterface.h
 	StubHost.cpp

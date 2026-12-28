@@ -229,6 +229,7 @@ set(pcsx2Headers
 	LayeredSettingsInterface.h
 	PINE.h
 	Mdec.h
+	KeptReads.h
 	MTGS.h
 	MTVU.h
 	Memory.h

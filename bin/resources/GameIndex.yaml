@@ -68664,6 +68664,7 @@ SLUS-20824:
     roundSprite: 1 # Fix horizontal and vertical lines when racing.
     blendDATE: 1 # PSXR: the cars' shine without 200 copies of the picture a frame.
     deinterlace: 1 # PSXR: every picture is drawn whole; a deinterlacer halves the lines of all that moves.
+    keepDepthReads: 1 # PSXR: the race reads its whole depth picture back each frame, and waited for all drawing to end.
     noFrameBlend: 1 # PSXR: no sixth of the last picture in the new one (motion blur), which doubles the cars round a head.
     backThread: 2 # PSXR: at 60 pictures a second one GS thread is too full.
     hwDownloadMode: 2 # PSXR: no waits for the GPU while racing. Never 3: the game reads its uploads back at start-up and in loading, and every texture is scrambled when the GS thread is not waited for.

@@ -70,6 +70,7 @@ namespace GameDatabaseSchema
 		NativeCounterDraws,
 		BlendDATE, // PSXR
 		NoFrameBlend, // PSXR
+		KeepDepthReads, // PSXR
 
 		// integer settings
 		TrilinearFiltering,

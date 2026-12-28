@@ -49,6 +49,7 @@ namespace
 		{"UserHacks_NativeCounterDraws", GSHWFixId::NativeCounterDraws, GSUserHackOverride::MaxCount},
 		{"UserHacks_BlendDATE", GSHWFixId::BlendDATE, GSUserHackOverride::MaxCount},
 		{"UserHacks_NoFrameBlend", GSHWFixId::NoFrameBlend, GSUserHackOverride::MaxCount},
+		{"UserHacks_KeepDepthReads", GSHWFixId::KeepDepthReads, GSUserHackOverride::MaxCount},
 		{"UserHacks_BilinearHack", GSHWFixId::BilinearUpscale, GSUserHackOverride::BilinearHack},
 		{"UserHacks_TCOffsetX", GSHWFixId::Count, GSUserHackOverride::TextureOffsetX},
 		{"UserHacks_TCOffsetY", GSHWFixId::Count, GSUserHackOverride::TextureOffsetY},
