@@ -22,6 +22,9 @@ namespace PSXRImmersive
 	/// with a look hook (directLook): the camera had taken the head in the frame that shows now (`take`: its Frame::take).
 	bool Tracked(unsigned take);
 
+	/// Immersive is on, whatever the game shows now.
+	bool Enabled();
+
 	/// A tracked frame is about to be presented: the eyes and lens it was drawn with
 	/// (RETRO_ENVIRONMENT_PSXR_SET_VIEW_POSES). `take`: VKLibretro::Frame::take.
 	/// `stereo`: the frame holds a picture for each eye.

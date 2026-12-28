@@ -2661,9 +2661,15 @@ RETRO_API void retro_run(void)
 		// PSXR Immersive: a frame a little late is waited for, not left for the next retro_run, which would
 		// show it a whole vsync late and hold the GS thread till then: 17 ms of drawing would run at 30 a second.
 		// The frontend calls sooner after it, and the game's own limiter keeps it from running fast.
+		// The game's own views between plays too (ESPN NFL 2K5's play calling is 16 ms on three threads: it was 30 or 40
+		// a second), as long as a frame came with the last call: one that never comes is waited for once.
 		static constexpr u32 kLateFrameUs = 8000;
 		static bool last_tracked = false;
-		if (vulkan && VKLibretro::ConsumeFrame(&frame, last_tracked ? kLateFrameUs : 0))
+		static bool last_came = false;
+		const bool came = vulkan && VKLibretro::ConsumeFrame(&frame,
+			last_tracked || (last_came && PSXRImmersive::Enabled()) ? kLateFrameUs : 0);
+		last_came = came;
+		if (came)
 		{
 			last_tracked = PSXRImmersive::Tracked(frame.take);
 			// The GS present path sizes the canvas to the (aspect-expanded)

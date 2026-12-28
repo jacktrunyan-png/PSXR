@@ -421,6 +421,12 @@ namespace PSXRImmersive
 		return s_tracked;
 	}
 
+	bool Enabled()
+	{
+		std::lock_guard lock(s_mutex);
+		return s_enabled;
+	}
+
 	void ShownFrame(retro_environment_t env, unsigned take, bool stereo)
 	{
 		std::lock_guard lock(s_mutex);

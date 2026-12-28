@@ -1564,9 +1564,9 @@ bool LibretroCore::Run()
         if (fast_forward)
           next = std::max(next, std::chrono::steady_clock::now() -
                                     std::chrono::duration_cast<std::chrono::steady_clock::duration>(frame_time));
-        else if (session.vr.views_flags & RETRO_VIDEO_VIEWS_FLAG_TRACKED)
+        else if ((session.vr.views_flags & RETRO_VIDEO_VIEWS_FLAG_TRACKED) || OptionValue("armsx2_immersive") == "enabled")
         {
-          // ARMSX2's retro_run waits for a tracked frame that is a little late, and the next call is due sooner
+          // ARMSX2's retro_run waits for a frame that is a little late (Immersive), and the next call is due sooner
           // for it. Two frames of that at most: a slow stretch is not made up for afterwards.
           next = std::max(next, std::chrono::steady_clock::now() -
                                     std::chrono::duration_cast<std::chrono::steady_clock::duration>(frame_time * 2));
