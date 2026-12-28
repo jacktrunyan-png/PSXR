@@ -184,6 +184,9 @@ namespace VR::ProfileDB
 		/// PSXR: `hudStay: [left, top, right, bottom]`, percent of the view: what HUD Spacing leaves where the game
 		/// draws it. A byte each, left lowest; 0: nothing.
 		u32 hud_stay = 0;
+		/// PSXR: `hudMarkers: [least, most]`: the size, in the game's pixels, of the square badges it puts over things in
+		/// its world, which HUD Spacing leaves there. Least in the low byte, most in the next; 0: none.
+		u32 hud_markers = 0;
 		/// PSXR: `hudShow: { address, expect, value }`: one word of the game's code that keeps a part of its HUD out of
 		/// the look camera's picture, and what lets it in. Only while that camera is on. Address 0: none.
 		u32 show_address = 0;

@@ -14010,15 +14010,19 @@ __ri void GSRendererHW::DrawPrims(GSTextureCache::Target* rt, GSTextureCache::Ta
 	                        m_vt.m_eq.q && m_vt.m_min.p.z >= static_cast<float>(look_eyes ? 0x600000 : 0x800000) && !m_channel_shuffle && !m_texture_shuffle &&
 	                        !(tex && tex->m_from_target);
 	const bool hud_near = near_layer && m_r.width() * 10 < world_view.width() * 9;
+	// Badges over things in the game's world (hudMarkers) belong where the game puts them, whatever the HUD does.
+	const u32 markers = psxr_head ? GSPsxrEyes::s_hud_markers.load(std::memory_order_relaxed) : 0;
+	const bool hud_markers = markers != 0 && m_cached_ctx.FRAME.Block() == m_world_fbp && !m_cached_ctx.DepthRead() &&
+	                         HudMarkers(markers & 0xff, markers >> 8);
 	const bool hud_moves = psxr_head && (m_hud_scale.x != 1.0f || m_hud_scale.y != 1.0f) && !world_view.rempty() &&
-	                       (m_vt.m_eq.z || hud_model || hud_near) && !CoversView(world_view);
+	                       (m_vt.m_eq.z || hud_model || hud_near) && !CoversView(world_view) && !hud_markers;
 	if (m_hud_log == 1) [[unlikely]]
-		Console.WriteLnFmt("(VR) HUD draw {}: prim {} x{} box {},{},{},{} scissor {},{},{},{} fbp {:X} tbp {:X}{} fst {} abe {} tme {} eq z{} q{} z {:.0f}..{:.0f} ztst {} covers {} moves {}",
+		Console.WriteLnFmt("(VR) HUD draw {}: prim {} x{} box {},{},{},{} scissor {},{},{},{} fbp {:X} tbp {:X}{} fst {} abe {} tme {} eq z{} q{} z {:.0f}..{:.0f} ztst {} covers {} moves {} markers {}",
 			s_n, static_cast<int>(m_vt.m_primclass), m_index->tail, m_r.x, m_r.y, m_r.z, m_r.w, m_context->scissor.in.x, m_context->scissor.in.y,
 			m_context->scissor.in.z, m_context->scissor.in.w, m_cached_ctx.FRAME.Block(), PRIM->TME ? m_cached_ctx.TEX0.TBP0 : 0,
 			tex && tex->m_from_target ? "(target)" : "", static_cast<u32>(PRIM->FST), static_cast<u32>(PRIM->ABE), static_cast<u32>(PRIM->TME),
 			static_cast<u32>(m_vt.m_eq.z), static_cast<u32>(m_vt.m_eq.q), m_vt.m_min.p.z, m_vt.m_max.p.z, static_cast<u32>(m_cached_ctx.TEST.ZTST),
-			world_view.rempty() ? -1 : static_cast<int>(CoversView(world_view)), hud_moves);
+			world_view.rempty() ? -1 : static_cast<int>(CoversView(world_view)), hud_moves, hud_markers);
 	GSVector4 stereo_projection_depth = GetStereoProjectionDepth(tex);
 	// Only invert stereo depth within a proven buffer-inversion interval.
 	// Shadow geometry outside that interval keeps its original Z. (AI-assisted)
@@ -14641,6 +14645,37 @@ GSVector4i GSRendererHW::GetWorldView() const
 {
 	const auto area = [](const GSVector4i& r) { return static_cast<s64>(r.width()) * r.height(); };
 	return area(m_world_view) >= area(m_world_view_last) ? m_world_view : m_world_view_last;
+}
+
+bool GSRendererHW::HudMarkers(int least, int most) const
+{
+	const u32 count = m_index->tail;
+	if (m_vt.m_primclass != GS_TRIANGLE_CLASS || !PRIM->TME || !m_vt.m_eq.z || !m_vt.m_eq.q || count == 0 || count % 6 != 0)
+		return false;
+	int first_w = 0, first_h = 0;
+	for (u32 i = 0; i < count; i += 6)
+	{
+		int left = INT_MAX, top = INT_MAX, right = INT_MIN, bottom = INT_MIN;
+		for (u32 j = i; j < i + 6; j++)
+		{
+			const GSVertex& v = m_vertex->buff[m_index->buff[j]];
+			left = std::min(left, static_cast<int>(v.XYZ.X));
+			right = std::max(right, static_cast<int>(v.XYZ.X));
+			top = std::min(top, static_cast<int>(v.XYZ.Y));
+			bottom = std::max(bottom, static_cast<int>(v.XYZ.Y));
+		}
+		const int w = right - left, h = bottom - top; // sixteenths of a pixel
+		if (w < least * 16 || w > most * 16 || w * 4 < h * 3 || h * 4 < w * 3)
+			return false;
+		if (i == 0)
+		{
+			first_w = w;
+			first_h = h;
+		}
+		else if (std::abs(w - first_w) > 16 || std::abs(h - first_h) > 16) // a pixel: lettering is of many widths
+			return false;
+	}
+	return true;
 }
 
 bool GSRendererHW::CoversView(const GSVector4i& view) const

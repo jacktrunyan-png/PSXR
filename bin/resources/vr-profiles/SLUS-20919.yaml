@@ -36,6 +36,8 @@ SLUS-20919:
       frameAge: 4
       # PSXR: percent of the view (left, top, right, bottom): the name inside the helmet stays put under HUD Spacing.
       hudStay: [30, 0, 70, 8]
+      # PSXR: the pass buttons over the receivers (some 30 of the game's pixels, square): HUD Spacing leaves them there.
+      hudMarkers: [16, 64]
       # PSXR: the game never draws its score bug in first person. This is the branch over it (score bug drawing at
       # 0x0030BA48, "is it shown" at 0x00B69A04), taken out while the first-person camera is on.
       hudShow: { address: 0x0030BA90, expect: 0x10400130, value: 0x00000000 }

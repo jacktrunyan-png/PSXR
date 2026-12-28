@@ -282,6 +282,8 @@ private:
 	/// Whether the draw is a fade, a backdrop, a video or a border rather than a piece of the HUD: it covers most of the
 	/// view, or one of its primitives goes from edge to edge.
 	bool CoversView(const GSVector4i& view) const;
+	/// PSXR: the draw is nothing but square badges alike in size, `least` to `most` of the game's pixels across.
+	bool HudMarkers(int least, int most) const;
 	void ScaleHudDraw(const GSVector4i& view, float rtscale);
 	void WidenStereoPieceCopy();
 	void NoteStereoPieceShift(float separation, float convergence, float screen_depth);

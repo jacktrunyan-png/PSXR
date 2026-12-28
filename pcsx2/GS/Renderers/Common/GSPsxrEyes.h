@@ -54,6 +54,10 @@ namespace GSPsxrEyes
 	/// A box of the view, percent (left, top, right, bottom from the low byte up), that HUD Spacing leaves alone; 0: none.
 	/// The camera driver's, from the profile's `hudStay`.
 	inline std::atomic<u32> s_hud_stay{0};
+	/// Badges the game puts over things in its world (the buttons over NFL 2K5's receivers): square, alike in size, that
+	/// many pixels of the game's across (least in the low byte, most in the next). HUD Spacing leaves them alone; 0: none.
+	/// The camera driver's, from the profile's `hudMarkers`.
+	inline std::atomic<u32> s_hud_markers{0};
 	/// What HUD Spacing moves, the camera driver's, from the profile's follow `hudAll`. Usual: what looks like a piece of a
 	/// HUD, one by one. All: everything put over the world with no depth test, tilted lettering too. None: a picture that
 	/// is on the flat screen now, whose HUD stays the game's.

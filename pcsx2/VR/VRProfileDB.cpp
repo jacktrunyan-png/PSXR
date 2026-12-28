@@ -758,6 +758,16 @@ namespace
 				dl.hud_stay |= at.value() << (8 * i);
 			}
 		}
+		if (dnode.has_child("hudMarkers"))
+		{
+			const ryml::ConstNodeRef size = dnode["hudMarkers"];
+			if (!size.is_seq() || size.num_children() != 2)
+				return "hudMarkers is not [least, most]";
+			const std::optional<u32> least = StringUtil::FromChars<u32>(nodeVal(size[0])), most = StringUtil::FromChars<u32>(nodeVal(size[1]));
+			if (!least.has_value() || !most.has_value() || least.value() < 1 || most.value() < least.value() || most.value() > 255)
+				return "hudMarkers is not two sizes in pixels, 1 to 255";
+			dl.hud_markers = least.value() | (most.value() << 8);
+		}
 		if (std::string why = readGateList(serial, dnode, "when", "camera.directLook when-guard", dl.when); !why.empty())
 			return why;
 		if (dl.when.size() > static_cast<size_t>(VR::ExecHook::kGates))

@@ -1164,6 +1164,7 @@ namespace VR::CameraDriver
 			const u64 hits = ExecHook::Hits(), turns = ExecHook::LastVisit().count;
 			ExecHook::Disarm();
 			GSPsxrEyes::s_hud_stay.store(0, std::memory_order_relaxed);
+			GSPsxrEyes::s_hud_markers.store(0, std::memory_order_relaxed);
 			// No frame after this shows a take from before it.
 			for (u32 i = 0; i <= ProfileDB::CameraDirectLook::kMaxFrameAge; i++)
 				StoreTake({});
@@ -1191,6 +1192,7 @@ namespace VR::CameraDriver
 			{
 				s_look_refused = nullptr;
 				GSPsxrEyes::s_hud_stay.store(dl.hud_stay, std::memory_order_relaxed);
+				GSPsxrEyes::s_hud_markers.store(dl.hud_markers, std::memory_order_relaxed);
 				s_look_turns = 0;
 				s_look_turned_vsync = 0;
 				Console.WriteLnFmt(Color_StrongGreen, "(VR) directLook: hook ARMED at {:#010x} (yaw up to {:.0f} degrees{}).",
