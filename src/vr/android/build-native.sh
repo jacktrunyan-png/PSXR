@@ -74,7 +74,7 @@ host() {
 
 ps2() {
     # core.map: where each function is, for profiling (nothing of it ships).
-    LDFLAGS="-Wl,-Map=$B/ps2-core.map" cmake -S "$ROOT" -B "$B/ps2" "${TC[@]}" "-DCMAKE_PREFIX_PATH=$B/deps" "-DCMAKE_FIND_ROOT_PATH=$B/deps" \
+    cmake -S "$ROOT" -B "$B/ps2" "${TC[@]}" "-DPSXR_LINK_MAP=$B/ps2-core.map" "-DCMAKE_PREFIX_PATH=$B/deps" "-DCMAKE_FIND_ROOT_PATH=$B/deps" \
         -DENABLE_LIBRETRO=ON -DENABLE_QT_UI=OFF -DENABLE_SDL_FRONTEND=OFF -DENABLE_GSRUNNER=OFF -DENABLE_TESTS=OFF \
         -DENABLE_RECOMPILER_TEST_HOOKS=OFF -DENABLE_SETCAP=OFF -DUSE_BACKTRACE=OFF -DX11_API=OFF -DWAYLAND_API=OFF \
         -DDISABLE_ADVANCE_SIMD=TRUE -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON -DPSXR_VR=OFF $(flags "$ROOT" psxr)

@@ -32,6 +32,11 @@ target_link_libraries(pcsx2-libretro PRIVATE
 # fixed-address trick (persisted-JIT VU cache) does not apply here.
 set_target_properties(pcsx2-libretro PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+# Where each function lands, for profiling a stripped build.
+if(PSXR_LINK_MAP)
+	target_link_options(pcsx2-libretro PRIVATE "-Wl,-Map=${PSXR_LINK_MAP}")
+endif()
+
 # Only export the retro_* entry points; PCSX2's internal symbols must not
 # leak into (or collide with) the frontend process.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
