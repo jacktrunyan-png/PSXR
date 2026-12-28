@@ -48,6 +48,28 @@ SLUS-20824:
           - { pointer: 0x0040011C, offset: 0x9C, equals: 3, width: 4 }
           - { address: 0x003770AC, equals: 0, width: 4 }
     silence:
+      # PenguinScreen2's vr-mods nascar-60fps--v4: the race draws a picture each vsync, at the game's own speed. With it a
+      # turn is on view two vsyncs sooner, so follow's frameAge is 4 (6 without it) and the mirror's takesBack 2 (4).
+      - { address: 0x000F1A00, on: 0x3C030042, off: 0x00000000 }
+      - { address: 0x000F1A04, on: 0x8C637AFC, off: 0x00000000 }
+      - { address: 0x000F1A08, on: 0x1060000C, off: 0x00000000 }
+      - { address: 0x000F1A0C, on: 0x00000000, off: 0x00000000 }
+      - { address: 0x000F1A10, on: 0x9062001C, off: 0x00000000 }
+      - { address: 0x000F1A14, on: 0x50400002, off: 0x00000000 }
+      - { address: 0x000F1A18, on: 0x8C630004, off: 0x00000000 }
+      - { address: 0x000F1A1C, on: 0x8C630018, off: 0x00000000 }
+      - { address: 0x000F1A20, on: 0x2463FF72, off: 0x00000000 }
+      - { address: 0x000F1A24, on: 0x2C630001, off: 0x00000000 }
+      - { address: 0x000F1A28, on: 0x14600004, off: 0x00000000 }
+      - { address: 0x000F1A2C, on: 0x3C020038, off: 0x00000000 }
+      - { address: 0x000F1A30, on: 0x8C42333C, off: 0x00000000 }
+      - { address: 0x000F1A34, on: 0x2442FB46, off: 0x00000000 }
+      - { address: 0x000F1A38, on: 0x2C430001, off: 0x00000000 }
+      - { address: 0x000F1A3C, on: 0x8F828368, off: 0x00000000 }
+      - { address: 0x000F1A40, on: 0x00431021, off: 0x00000000 }
+      - { address: 0x000F1A44, on: 0x080B9259, off: 0x00000000 }
+      - { address: 0x000F1A48, on: 0x28420002, off: 0x00000000 }
+      - { address: 0x002E495C, on: 0x0803C680, off: 0x28420002 }
       - { address: 0x000F1300, on: 0x3C09000F, off: 0x00000000 }
       - { address: 0x000F1304, on: 0x35291200, off: 0x00000000 }
       - { address: 0x000F1308, on: 0x8D22003C, off: 0x00000000 }
@@ -989,13 +1011,13 @@ SLUS-20824:
         - { pointer: 0x0040011C, offset: 0x9C, equals: 3, width: 4 }
         - { address: 0x003770AC, equals: 0, width: 4 }
       counter: 0x000F1240
-      frameAge: 6
+      frameAge: 4
       hudAll: true
       # The game's own mirror (L2), from the top of the screen to the bar over the windshield. The windshield's top edge
       # runs from tan (-0.364, 0.238) to (0.951, 0.392) of the straight view: level in the car, turned 22.6 degrees.
       # Its middle is over the middle of the windshield's two straps.
       mirror: { screen: [228, 19, 411, 75], centre: [0.83, 1.67, 3.22], size: [2.14, 0.70],
-                turn: 22.6, takesBack: 4 }
+                turn: 22.6, takesBack: 2 }
       # Only the position, the lap and the fuel, whose line goes up under those two. Gone: the map or the car's damage, speed,
       # rpm, gear and the draft, the cars ahead and behind, rivals' cards, the lap times. What pops up in the middle (flags) is left.
       hudTrim:

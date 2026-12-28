@@ -189,7 +189,12 @@ bool GSRenderer::Merge(int field)
 	}
 	else
 	{
-		const bool use_rc1 =
+		// PSXR: less than half of RC1 laid over RC2 is the last picture kept as motion blur (GameIndex noFrameBlend):
+		// round a head it doubles whatever moves. RC2 alone, as a game that asks for none of RC1.
+		const bool only_rc2 = GSConfig.UserHacks_NoFrameBlend && !feedback_merge && PCRTCDisplays.PCRTCDisplays[1].enabled &&
+			m_regs->PMODE.MMOD == 1 && m_regs->PMODE.ALP < 128 && m_regs->PMODE.SLBG == 0 && m_regs->PMODE.AMOD == 1;
+
+		const bool use_rc1 = !only_rc2 &&
 			PCRTCDisplays.PCRTCDisplays[0].enabled &&                    // RC1 enabled.
 				(!(m_regs->PMODE.MMOD == 1 && m_regs->PMODE.ALP == 0) || // Blend RC1 with non-zero alpha.
 				(m_regs->PMODE.AMOD == 0) ||                             // Use alpha of RC1.

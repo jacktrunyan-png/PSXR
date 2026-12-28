@@ -1023,6 +1023,9 @@ struct Pcsx2Config
 					// PSXR: destination alpha tests by the blend unit, not by a copy of the target. For games
 					// whose tested alpha is all or nothing. See GSRendererHW::EmulateDATEByBlend().
 					UserHacks_BlendDATE : 1,
+					// PSXR: a game that has the PCRTC mix some of the last picture into the new one (motion blur) shows
+					// the new one alone. See GSRenderer::Merge().
+					UserHacks_NoFrameBlend : 1,
 					UserHacks_EstimateTextureRegion : 1,
 					UserHacks_DrawBuffering : 1,
 					UserHacks_RewriteLargeSTCoords : 1,

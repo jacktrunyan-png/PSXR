@@ -201,6 +201,7 @@ The clamp modes are also numerically based.
 * nativePaletteDraw          [`0` or `1`]           {Off, On}                               Default: Off (`0`)
 * nativeCounterDraws         [`0` or `1`]           {Off, On}                               Default: Off (`0`)
 * blendDATE                  [`0` or `1`]           {Off, On}                               Default: Off (`0`)
+* noFrameBlend               [`0` or `1`]           {Off, On}                               Default: Off (`0`)
 * roundSprite                [`0` or `1` or `2`]    {Off, Half or Full}                     Default: Off (`0`)
 
 ## Game Fixes

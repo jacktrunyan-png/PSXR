@@ -439,6 +439,7 @@ static const char* s_gs_hw_fix_names[] = {
 	"coalesceRenderPasses",
 	"nativeCounterDraws",
 	"blendDATE", // PSXR
+	"noFrameBlend", // PSXR
 	"trilinearFiltering",
 	"skipDrawStart",
 	"skipDrawEnd",
@@ -811,6 +812,9 @@ bool GameDatabaseSchema::GameEntry::configMatchesHWFix(const Pcsx2Config::GSOpti
 		case GSHWFixId::BlendDATE:
 			return (static_cast<int>(config.UserHacks_BlendDATE) == value);
 
+		case GSHWFixId::NoFrameBlend:
+			return (static_cast<int>(config.UserHacks_NoFrameBlend) == value);
+
 		case GSHWFixId::Mipmap:
 			return (static_cast<int>(config.HWMipmap) == value);
 
@@ -1046,6 +1050,10 @@ void GameDatabaseSchema::GameEntry::applyGSHardwareFixes(
 
 			case GSHWFixId::BlendDATE:
 				config.UserHacks_BlendDATE = (value > 0);
+				break;
+
+			case GSHWFixId::NoFrameBlend:
+				config.UserHacks_NoFrameBlend = (value > 0);
 				break;
 
 			case GSHWFixId::Mipmap:
