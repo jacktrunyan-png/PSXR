@@ -104,3 +104,14 @@ jobs:
           name: psxr-android-unsigned
           path: artifacts/
           if-no-files-found: error
+      # The PS2 core with its symbols, for simpleperf on the headset.
+      - name: Symbols
+        run: |
+          mkdir -p symbols
+          cp "$(find . -name libarmsx2_libretro.so -not -path './symbols/*' -printf '%s %p\n' | sort -n | tail -1 | cut -d' ' -f2-)" symbols/; ls -la symbols
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: core-symbols
+          path: symbols/
+          retention-days: 3
+          if-no-files-found: ignore

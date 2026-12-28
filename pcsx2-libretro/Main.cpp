@@ -2664,10 +2664,15 @@ RETRO_API void retro_run(void)
 		// The game's own views between plays too (ESPN NFL 2K5's play calling is 16 ms on three threads: it was 30 or 40
 		// a second), as long as a frame came with the last call: one that never comes is waited for once.
 		static constexpr u32 kLateFrameUs = 8000;
+		// PSXR_LATE_US: another wait for the game's own views, for tests.
+		static const u32 late_view_us = [] {
+			const char* env = std::getenv("PSXR_LATE_US");
+			return env ? static_cast<u32>(std::max(std::atoi(env), 0)) : 25000u;
+		}();
 		static bool last_tracked = false;
 		static bool last_came = false;
 		const bool came = vulkan && VKLibretro::ConsumeFrame(&frame,
-			last_tracked || (last_came && PSXRImmersive::Enabled()) ? kLateFrameUs : 0);
+			(last_came && PSXRImmersive::Enabled()) ? late_view_us : last_tracked ? kLateFrameUs : 0);
 		last_came = came;
 		if (came)
 		{
