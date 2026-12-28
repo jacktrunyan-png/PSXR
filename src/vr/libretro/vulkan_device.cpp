@@ -597,6 +597,10 @@ void LoadDeviceFunctions()
   vk.QueueSubmit2 = reinterpret_cast<PFN_vkQueueSubmit2>(s_vk.GetDeviceProcAddr(s_vk.device, "vkQueueSubmit2"));
   vk.QueueSubmit2KHR = reinterpret_cast<PFN_vkQueueSubmit2>(s_vk.GetDeviceProcAddr(s_vk.device, "vkQueueSubmit2KHR"));
   LoadDeviceFunc(vk.QueueWaitIdle, "vkQueueWaitIdle");
+  LoadDeviceFunc(vk.CreateFence, "vkCreateFence");
+  LoadDeviceFunc(vk.DestroyFence, "vkDestroyFence");
+  LoadDeviceFunc(vk.WaitForFences, "vkWaitForFences");
+  LoadDeviceFunc(vk.ResetFences, "vkResetFences");
   LoadDeviceFunc(vk.CreateBuffer, "vkCreateBuffer");
   LoadDeviceFunc(vk.DestroyBuffer, "vkDestroyBuffer");
   LoadDeviceFunc(vk.GetBufferMemoryRequirements, "vkGetBufferMemoryRequirements");

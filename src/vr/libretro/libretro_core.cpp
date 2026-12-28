@@ -113,6 +113,13 @@ struct Session
   retro_vulkan_image last_image = {};
   bool have_image = false;
   std::vector<VkSemaphore> image_semaphores; // set_image's, waited once by the screen pass (--xr)
+  // set_command_buffers: a core's last step (hakuX-lr's copy into the image it hands over), run by the frontend at
+  // the frame's video_refresh. A core that records them needs an image and a fence of its own for each frame in flight.
+  static constexpr unsigned kMaxSync = 3;
+  std::vector<VkCommandBuffer> core_commands;
+  VkFence sync_fences[kMaxSync] = {};
+  bool sync_pending[kMaxSync] = {};
+  unsigned sync_count = 1, sync_index = 0;
   float aspect = 4.0f / 3.0f;                // the game's shape (av info, SET_GEOMETRY)
   float fps = 0.0f;                          // the core's rate (av info)
   unsigned semaphores_dropped = 0;
@@ -195,17 +202,62 @@ void SetImage(void* handle, const retro_vulkan_image* image, uint32_t num_semaph
 }
 uint32_t GetSyncIndex(void*)
 {
-  return 0;
+  return s_session->sync_index;
 }
 uint32_t GetSyncIndexMask(void*)
 {
-  return 1;
+  return (1u << s_session->sync_count) - 1u;
 }
-void SetCommandBuffers(void*, uint32_t, const VkCommandBuffer*)
+void SetCommandBuffers(void*, uint32_t count, const VkCommandBuffer* buffers)
 {
+  s_session->core_commands.assign(buffers, buffers + count);
 }
 void WaitSyncIndex(void*)
 {
+  Session& s = *s_session;
+  if (!s.sync_pending[s.sync_index])
+    return;
+  s_vk.WaitForFences(s_vk.device, 1, &s.sync_fences[s.sync_index], VK_TRUE, UINT64_MAX);
+  s.sync_pending[s.sync_index] = false;
+}
+
+// The core's set_command_buffers, before anything reads the frame's image.
+void SubmitCoreCommands()
+{
+  Session& s = *s_session;
+  Vk& vk = s_vk;
+  if (s.core_commands.empty())
+    return;
+  WaitSyncIndex(nullptr); // a core that did not
+  VkFence& fence = s.sync_fences[s.sync_index];
+  if (fence != VK_NULL_HANDLE)
+    vk.ResetFences(vk.device, 1, &fence);
+  else
+  {
+    const VkFenceCreateInfo fci = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+    if (vk.CreateFence(vk.device, &fci, nullptr, &fence) != VK_SUCCESS)
+      fence = VK_NULL_HANDLE;
+  }
+  const std::vector<VkPipelineStageFlags> stages(s.image_semaphores.size(), VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+  VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO};
+  si.waitSemaphoreCount = static_cast<uint32_t>(s.image_semaphores.size());
+  si.pWaitSemaphores = s.image_semaphores.data();
+  si.pWaitDstStageMask = stages.data();
+  si.commandBufferCount = static_cast<uint32_t>(s.core_commands.size());
+  si.pCommandBuffers = s.core_commands.data();
+  VkResult result;
+  {
+    QueueGuard lock;
+    result = vk.QueueSubmit(vk.queue, 1, &si, fence);
+    if (result == VK_SUCCESS && fence == VK_NULL_HANDLE)
+      vk.QueueWaitIdle(vk.queue);
+  }
+  if (result != VK_SUCCESS)
+    Log("the core's command buffers were not submitted: %d", static_cast<int>(result));
+  s.sync_pending[s.sync_index] = result == VK_SUCCESS && fence != VK_NULL_HANDLE;
+  s.image_semaphores.clear(); // waited once
+  s.core_commands.clear();
+  s.sync_index = (s.sync_index + 1) % s.sync_count;
 }
 void LockQueue(void*)
 {
@@ -286,6 +338,9 @@ bool SetupHWContext()
         context.queue_family_index, vk.queue_family);
   }
 
+  // The Xbox core only (the others draw into images of their own and have always seen one index).
+  const char* xbox = std::getenv("PSXR_XBOX_DEVICE");
+  s.sync_count = xbox && *xbox == '1' ? Session::kMaxSync : 1;
   retro_hw_render_interface_vulkan& ri = s.vk_interface;
   ri.interface_type = RETRO_HW_RENDER_INTERFACE_VULKAN;
   ri.interface_version = RETRO_HW_RENDER_INTERFACE_VULKAN_VERSION;
@@ -325,6 +380,14 @@ void ContextDestroy()
   }
   if (s.hw.context_destroy)
     s.hw.context_destroy();
+  for (unsigned i = 0; i < Session::kMaxSync; i++)
+  {
+    if (s.sync_fences[i] != VK_NULL_HANDLE)
+      vk.DestroyFence(vk.device, s.sync_fences[i], nullptr);
+    s.sync_fences[i] = VK_NULL_HANDLE;
+    s.sync_pending[i] = false;
+  }
+  s.sync_index = 0;
 }
 
 void DestroyHWContext()
@@ -754,6 +817,7 @@ void VideoRefresh(const void* data, unsigned width, unsigned height, size_t pitc
     s.frame_width = width;
     s.frame_height = height;
     s.frames_presented++;
+    SubmitCoreCommands();
     if (s_xr || (s_core && s_core->HasPresented()))
       PresentToHeadset(width, height);
     s.vr.have_depth = false; // the depth is this frame's only

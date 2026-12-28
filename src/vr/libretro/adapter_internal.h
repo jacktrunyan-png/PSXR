@@ -62,6 +62,10 @@ struct Vk
   PFN_vkQueueSubmit2 QueueSubmit2 = nullptr;
   PFN_vkQueueSubmit2 QueueSubmit2KHR = nullptr;
   PFN_vkQueueWaitIdle QueueWaitIdle = nullptr;
+  PFN_vkCreateFence CreateFence = nullptr;
+  PFN_vkDestroyFence DestroyFence = nullptr;
+  PFN_vkWaitForFences WaitForFences = nullptr;
+  PFN_vkResetFences ResetFences = nullptr;
   PFN_vkCreateBuffer CreateBuffer = nullptr;
   PFN_vkDestroyBuffer DestroyBuffer = nullptr;
   PFN_vkGetBufferMemoryRequirements GetBufferMemoryRequirements = nullptr;
